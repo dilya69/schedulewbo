@@ -1331,7 +1331,7 @@ const App = (() => {
     const endVal = shift?.end_time?.slice(0,5) || pvz?.default_end_time?.slice(0,5) || "21:00";
     const isShort = !!shift?.duration_minutes;
     const hoursVal = isShort ? shift.duration_minutes / 60 : 2;
-    const autoAmount = Math.round(shiftAmount({ start_time: startVal, end_time: endVal, custom_amount: null, duration_minutes: isShort ? shift.duration_minutes : null }, pvz));
+    const autoAmount = Math.round(shiftAmount({ start_time: startVal, end_time: endVal, custom_amount: null, shift_date: dStr, duration_minutes: isShort ? shift.duration_minutes : null }, pvz));
     const hasCustom = shift?.custom_amount != null;
     const currentAmount = hasCustom ? Math.round(shift.custom_amount) : autoAmount;
 
@@ -1354,7 +1354,7 @@ const App = (() => {
       </div>
       <label>Ставка за смену, ₽</label>
       <input type="number" id="f_amount" value="${currentAmount}" min="0" ${hasCustom ? 'data-touched="1"' : ""} oninput="this.dataset.touched='1'">
-      <div style="font-size:10px; color:var(--text-secondary); margin-top:2px;">По умолчанию для этого времени: <span id="f_amount_auto">${autoAmount}</span> ₽</div>
+      <div style="font-size:10px; color:var(--text-secondary); margin-top:2px;">По умолчанию для этого времени: <span id="f_amount_auto" data-date="${dStr}">${autoAmount}</span> ₽</div>
     `, async () => {
       const employeeId = document.getElementById("f_emp_hidden").value || null;
       const isShortNow = document.getElementById("f_short").checked;
@@ -1416,7 +1416,7 @@ const App = (() => {
       end = document.getElementById("f_end")?.value;
       if (!start || !end) return;
     }
-    const auto = Math.round(shiftAmount({ start_time: start, end_time: end, duration_minutes: dur, custom_amount: null }, pvz));
+    const auto = Math.round(shiftAmount({ start_time: start, end_time: end, duration_minutes: dur, custom_amount: null, shift_date: document.getElementById("f_amount_auto")?.dataset.date }, pvz));
     const autoEl = document.getElementById("f_amount_auto");
     if (autoEl) autoEl.textContent = auto;
     const amountInput = document.getElementById("f_amount");

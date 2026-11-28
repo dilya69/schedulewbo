@@ -34,6 +34,8 @@ function csvRow(fields: unknown[]): string {
 const RATE_EARLY = 250, RATE_LATE = 200, RATE_LATE_FROM = 17 * 60;
 const TRAINEE_FULL = 2700, TRAINEE_HOURLY = 200;
 const RE_TRAINEE = /стаж[её]р/i;
+const FIXED_PAY_FROM = "2026-11-01";
+const FIXED_PAY: Record<string, number> = { "Тургенева WB|9-15": 1600, "Тургенева WB|15-22": 1600 };
 
 function toMin(t: string | null | undefined): number {
   const s = String(t ?? "0:0").slice(0, 5);
@@ -69,6 +71,10 @@ function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>)
 
   const e0 = toMin(shift.end_time);
   if (e0 <= s0) return 0;
+
+  // Тургенева WB (с 01.11.2026): 9–15 и 15–22 — фиксированно (не для стажёров)
+  const fixed = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
+  if (!trainee && fixed && shift.shift_date >= FIXED_PAY_FROM) return fixed;
 
   const isFull = s0 === toMin(pvz.default_start_time ?? "09:00") && e0 === toMin(pvz.default_end_time ?? "21:00");
   if (isFull) {

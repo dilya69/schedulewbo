@@ -12,7 +12,28 @@
   const TRAINEE_FULL = 2700, TRAINEE_HOURLY = 200;
   const RE_TRAINEE = /стаж[её]р/i;
   const FIXED_PAY_FROM = "2026-11-01";
-  const FIXED_PAY = { "Тургенева WB|9-15": 1600, "Тургенева WB|15-22": 1600 };
+  const FIXED_PAY = { "Тургенева WB|9-15": 1600, "Тургенева WB|15-22": 1600,
+    "Тургенева Ozon|9-17": 2000,
+    "Тургенева Ozon|10-17": 2000,
+    "Тургенева Ozon|9-15": 1400,
+    "Тургенева Ozon|10-15": 1400,
+    "Тургенева Ozon|15-22": 1600,
+    "Некрасовский Ozon|9-17": 2000,
+    "Некрасовский Ozon|10-17": 2000,
+    "Некрасовский Ozon|9-15": 1400,
+    "Некрасовский Ozon|10-15": 1400,
+    "Некрасовский Ozon|15-22": 1600,
+    "Ярославский 4 Ozon|9-17": 2000,
+    "Ярославский 4 Ozon|10-17": 2000,
+    "Ярославский 4 Ozon|9-15": 1400,
+    "Ярославский 4 Ozon|10-15": 1400,
+    "Ярославский 4 Ozon|15-22": 1600,
+    "Ярославский 1 Ozon|9-17": 1000,
+    "Ярославский 1 Ozon|10-17": 1000,
+    "Ярославский 1 Ozon|17-22": 1000,
+    "Ярославский 1 Ozon|9-15": 800,
+    "Ярославский 1 Ozon|10-15": 800,
+    "Ярославский 1 Ozon|15-22": 1200 };
   const TICKET_HALF_PAY = 5000;
   const isBoss = (e) => ["иван", "светлана"].includes(String(e?.full_name || "").trim().toLowerCase());
   const toM = (t) => { const [h, m] = String(t || "0:0").slice(0, 5).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
@@ -52,7 +73,7 @@
     if (shift.duration_minutes) return (shift.duration_minutes / 60) * rate;
     const e0 = toM(shift.end_time);
     if (e0 <= s0) return 0;
-    // Тургенева WB (с 01.11.2026): 9–15 и 15–22 — фиксированно (не для стажёров)
+    // Фиксированные суммы по пунктам и часам (FIXED_PAY, с 01.11.2026) (не для стажёров)
     const fixed = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
     if (!trainee && fixed && shift.shift_date >= FIXED_PAY_FROM) return fixed;
 

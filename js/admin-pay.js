@@ -28,7 +28,7 @@
     "Ярославский 1 Ozon|10-17": 1000,
     "Ярославский 1 Ozon|17-22": 1000,
     "Ярославский 1 Ozon|10-15": 800,
-    "Ярославский 1 Ozon|15-22": 1200 };
+    "Ярославский 1 Ozon|15-22": 1200, "Ярославский 1 Ozon|16-22": 1200 };
   const TICKET_HALF_PAY = 5000;
   const isBoss = (e) => ["иван", "светлана"].includes(String(e?.full_name || "").trim().toLowerCase());
   const toM = (t) => { const [h, m] = String(t || "0:0").slice(0, 5).split(":").map(Number); return (h || 0) * 60 + (m || 0); };

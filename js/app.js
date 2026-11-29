@@ -2559,7 +2559,7 @@ const App = (() => {
       return `<div class="finance-employee acc-row ${a.status}"><div class="left">${head}<div class="details">${who}</div></div>
         <div class="right"><span class="amount ${amountCls}">${_accSum(Number(a.amount))}</span>${ctrl}${delBtn}</div></div>`;
     }).join("");
-    el.innerHTML = bulk + rows;
+    el.innerHTML = roundToggleHtml() + bulk + rows;
     refreshIcons();
   }
 

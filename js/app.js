@@ -455,10 +455,10 @@ const App = (() => {
   const WD_SHORT = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
   const TICKET_HALF_PAY = 5000;
   // Деньги: по умолчанию точно, до копеек; кнопка «Округлить» у админа округляет всё до рубля
-  const moneyVal = (n) => (state.roundPay ? Math.round(Number(n)) : Math.round(Number(n) * 100) / 100);
+  const moneyVal = (n) => (state.roundPay ? Math.round(Number(n)) : Math.round(Number(n) * 1e8) / 1e8);
   const fmtNum = (n) => {
     const v = moneyVal(n);
-    return Number.isInteger(v) ? v.toLocaleString("ru-RU") : v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return Number.isInteger(v) ? v.toLocaleString("ru-RU") : v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 8 });
   };
   const fmtRub = (n) => `${fmtNum(n)} ₽`;
   function setRoundPay(on) {
@@ -2545,7 +2545,12 @@ const App = (() => {
           <div class="details">никто не работал с 9:00 — некому начислить</div></div>
           <div class="right"><span class="amount ${amountCls}">${_accSum(Number(a.amount))}</span>${delBtn}</div></div>`;
       }
-      const who = shares.map((x) => `${escapeHtml(empName(x.employee_id))}${shares.length > 1 ? ` (${_accSum(Number(x.amount))})` : ""}`).join(", ");
+      const parts = Acceptance.sharesOf(a), one = parts.some((x) => x.off);
+      const names = parts.map((x) => `${escapeHtml(empName(x.employee_id))}${parts.length > 1 ? ` (${x.off ? "не засчитано" : _accSum(x.amount)})` : ""}`).join(", ");
+      const pick = parts.length < 2 ? "" : `<div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:6px;">${one
+        ? `<button class="al-add-btn" onclick="App._accOnly('${a.id}','')">Разделить поровну</button>`
+        : parts.map((x) => `<button class="al-add-btn" onclick="App._accOnly('${a.id}','${x.employee_id}')">Только ${escapeHtml(empName(x.employee_id))}</button>`).join("")}</div>`;
+      const who = names + pick;
       const ctrl = a.status === "pending"
         ? `<button class="al-btn acc-yes" title="Засчитать" onclick="App._accSet('${a.id}','counted')"><i data-lucide="check"></i></button>
            <button class="al-btn acc-no" title="Не засчитывать" onclick="App._accSet('${a.id}','skipped')"><i data-lucide="x"></i></button>`
@@ -2616,6 +2621,18 @@ const App = (() => {
     try {
       await Api.setAcceptanceStatus([id], status);
       a.status = status;
+      renderManagement();
+    } catch (e) { toast("🚫 " + (e.message || e)); }
+  }
+
+  // всю приёмку дня одному из смены (пустой empId — снова поровну)
+  async function _accOnly(id, empId) {
+    const a = state.acceptance.find((x) => x.id === id);
+    if (!a) return;
+    const shares = Acceptance.onlyShares(a, empId || null);
+    try {
+      await Api.setAcceptanceShares(id, shares);
+      a.shares = shares;
       renderManagement();
     } catch (e) { toast("🚫 " + (e.message || e)); }
   }
@@ -3358,7 +3375,7 @@ const App = (() => {
     openBonusFineModal, deleteBonusFine, openAllowanceModal, deleteAllowanceConfirm, openAddPvzModal, deletePvzConfirm, bulkFreeMonthConfirm,
     openSyncModal, _syncRunNow, _syncAdd, _syncToggle, _syncDelete, openImportModal, _importPick, _importSetPvz, _importSetEmp, _importApply,
     exportData, setDataPeriod, setPayPeriod,
-    _accPick, _accCalc, _accSet, _accBulk, _accAssign, _accDel, _accDelAll, _accClear, setRoundPay,
+    _accPick, _accCalc, _accSet, _accOnly, _accBulk, _accAssign, _accDel, _accDelAll, _accClear, setRoundPay,
     openCheckModal, _checkSend, _checkResend,
     closeModal,
   };

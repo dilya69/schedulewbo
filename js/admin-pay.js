@@ -36,10 +36,10 @@
   const P = { period: "full", round: false, open: null, bf: [], allow: [], acc: [], key: "", loading: false };
   try { P.round = localStorage.getItem("roundPay") === "1"; } catch (e) { /* */ }
 
-  const money = (n) => (P.round ? Math.round(Number(n)) : Math.round(Number(n) * 100) / 100);
+  const money = (n) => (P.round ? Math.round(Number(n)) : Math.round(Number(n) * 1e8) / 1e8);
   const fmt = (n) => {
     const v = money(n);
-    return Number.isInteger(v) ? v.toLocaleString("ru-RU") : v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return Number.isInteger(v) ? v.toLocaleString("ru-RU") : v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 8 });
   };
   const rub = (n) => `${fmt(n)} ₽`;
   const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + rub(Math.abs(n));

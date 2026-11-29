@@ -100,18 +100,39 @@ const Acceptance = (() => {
     return [...ids];
   }
 
-  // доли поровну, в копейках; остаток от деления достаётся первым, чтобы сумма сошлась
+  // убирает только «хвосты» двоичной арифметики (0,1 + 0,2), сами доли копеек не трогает
+  const exact = (n) => Math.round(n * 1e8) / 1e8;
+
+  // доли поровну и точно, без округления до копеек (91,49 на двоих = по 45,745)
   function splitShares(amount, employeeIds) {
     const n = employeeIds.length;
-    if (!n) return [];
-    const cents = Math.round(amount * 100);
-    const base = Math.trunc(cents / n);
-    let rest = cents - base * n;
-    const step = rest > 0 ? 1 : -1;
-    return employeeIds.map((id) => {
-      let c = base;
-      if (rest !== 0) { c += step; rest -= step; }
-      return { employee_id: id, amount: c / 100 };
+    return employeeIds.map((id) => ({ employee_id: id, amount: exact(amount / n) }));
+  }
+
+  // доли записи: считаются заново от суммы дня; off = этому сотруднику решили не засчитывать
+  function sharesOf(record) {
+    const list = record.shares || [];
+    const active = list.filter((s) => !s.off).length;
+    return list.map((s) => ({ employee_id: s.employee_id, off: !!s.off, amount: s.off || !active ? 0 : exact(Number(record.amount) / active) }));
+  }
+
+  // всю сумму одному (employeeId) или снова поровну (null)
+  function onlyShares(record, employeeId) {
+    const list = (record.shares || []).map((s) => ({ employee_id: s.employee_id, off: !!employeeId && s.employee_id !== employeeId }));
+    return sharesOf({ amount: record.amount, shares: list }).map((s) => (s.off ? s : { employee_id: s.employee_id, amount: s.amount }));
+  }
+
+  // при повторной загрузке файла выбор «только одному» сохраняется, если состав смены не изменился
+  function keepChoice(records, existing) {
+    const key = (r) => `${r.wb_pvz_id}|${String(r.bonus_date).slice(0, 10)}`;
+    const ids = (r) => (r.shares || []).map((s) => s.employee_id).sort().join();
+    const old = new Map(existing.map((r) => [key(r), r]));
+    return records.map((r) => {
+      const o = old.get(key(r));
+      if (!o || ids(o) !== ids(r) || !(o.shares || []).some((s) => s.off)) return r;
+      const off = new Set(o.shares.filter((s) => s.off).map((s) => s.employee_id));
+      const shares = r.shares.map((s) => ({ employee_id: s.employee_id, off: off.has(s.employee_id) }));
+      return { ...r, shares: sharesOf({ amount: r.amount, shares }) };
     });
   }
 
@@ -134,12 +155,12 @@ const Acceptance = (() => {
     if (period === "first") return 0;
     for (const a of records) {
       if (a.status !== "counted") continue;
-      for (const s of a.shares || []) if (s.employee_id === employeeId) sum += Number(s.amount);
+      for (const s of sharesOf(a)) if (s.employee_id === employeeId) sum += Number(s.amount);
     }
-    return Math.round(sum * 100) / 100;
+    return exact(sum);
   }
 
-  return { parseWorkbook, mergeRows, buildRecords, morningEmployees, splitShares, sumFor, parseDate, parseAmount };
+  return { parseWorkbook, mergeRows, buildRecords, morningEmployees, splitShares, sharesOf, onlyShares, keepChoice, sumFor, parseDate, parseAmount };
 })();
 
 if (typeof module !== "undefined") module.exports = Acceptance;

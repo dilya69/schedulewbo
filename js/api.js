@@ -507,11 +507,23 @@ const Api = (() => {
   }
   // повторная загрузка того же дня обновляет сумму и доли, а решение «засчитано/нет» (status) не трогает
   async function upsertAcceptance(records) {
+    if (records.length) {
+      const dates = records.map((r) => r.bonus_date).sort();
+      const { data, error } = await client.from("acceptance_bonuses").select("wb_pvz_id,bonus_date,shares").gte("bonus_date", dates[0]).lte("bonus_date", dates[dates.length - 1]);
+      if (error) throw error;
+      records = Acceptance.keepChoice(records, data || []);
+    }
     for (let i = 0; i < records.length; i += 200) {
       const { error } = await client.from("acceptance_bonuses").upsert(records.slice(i, i + 200), { onConflict: "wb_pvz_id,bonus_date" });
       if (error) throw error;
     }
   }
+  async function setAcceptanceShares(id, shares) {
+    const { data, error } = await client.from("acceptance_bonuses").update({ shares }).eq("id", id).select("id");
+    if (error) throw error;
+    if (!data || !data.length) throw new Error("Не удалось сохранить (нет прав или запись удалена)");
+  }
+
   async function deleteAcceptance(ids) {
     if (!ids.length) return;
     const { data, error } = await client.from("acceptance_bonuses").delete().in("id", ids).select("id");
@@ -641,7 +653,7 @@ const Api = (() => {
     getShiftsForMonth, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,
-    getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getAcceptance, upsertAcceptance, setAcceptanceStatus, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,
+    getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getAcceptance, upsertAcceptance, setAcceptanceStatus, setAcceptanceShares, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,
     getNotificationSettings, saveNotificationSettings,
     getWishMonth, setWishMonthEnabled, getWishes, saveMyWish, deleteWish, deleteAllWishes,
   };

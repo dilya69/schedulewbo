@@ -134,7 +134,12 @@
           <td class="num ${cls}">${asum(v)}</td><td class="acts">${del}</td></tr>`;
       }
       if (!shares.length) return `<tr><td>${dmy(a.bonus_date)}</td><td>${name}</td><td colspan="2" class="mut">никто не работал с 9:00 — некому начислить</td><td class="num ${cls}">${asum(v)}</td><td class="acts">${del}</td></tr>`;
-      const who = shares.map((x) => `${esc(empName(x.employee_id))}${shares.length > 1 ? ` (${asum(Number(x.amount))})` : ""}`).join(", ");
+      const parts = Acceptance.sharesOf(a), one = parts.some((x) => x.off);
+      const names = parts.map((x) => `${esc(empName(x.employee_id))}${parts.length > 1 ? ` (${x.off ? "не засчитано" : asum(x.amount)})` : ""}`).join(", ");
+      const pick = parts.length < 2 ? "" : `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">${one
+        ? `<button class="btn" data-act="acc-only:${a.id}:">Разделить поровну</button>`
+        : parts.map((x) => `<button class="btn" data-act="acc-only:${a.id}:${x.employee_id}">Только ${esc(empName(x.employee_id))}</button>`).join("")}</div>`;
+      const who = names + pick;
       const ctrl = a.status === "pending"
         ? `<button class="btn ok" data-act="acc-set:${a.id}:counted">Засчитать</button><button class="btn" data-act="acc-set:${a.id}:skipped">Не засчитывать</button>`
         : `<span class="mtag ${a.status === "counted" ? "okt" : "badt"}">${a.status === "counted" ? "засчитано" : "не засчитано"}</span><button class="btn" data-act="acc-set:${a.id}:pending">Отменить</button>`;
@@ -194,6 +199,12 @@
     const [id, status] = v.split(":"), a = C.list.find((x) => x.id === id);
     if (!a) return;
     try { await Api.setAcceptanceStatus([id], status); a.status = status; A.render(); } catch (e) { toast("🚫 " + (e.message || e)); }
+  });
+  A.act("acc-only", async (v) => {
+    const [id, empId] = v.split(":"), a = C.list.find((x) => x.id === id);
+    if (!a) return;
+    const shares = Acceptance.onlyShares(a, empId || null);
+    try { await Api.setAcceptanceShares(id, shares); a.shares = shares; A.render(); } catch (e) { toast("🚫 " + (e.message || e)); }
   });
   A.act("acc-del", async (id) => {
     const a = C.list.find((x) => x.id === id);

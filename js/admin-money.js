@@ -146,7 +146,9 @@
       return `<tr class="${a.status}"><td>${dmy(a.bonus_date)}</td><td>${name}</td><td>${who}</td><td class="acts" style="text-align:left">${ctrl}</td><td class="num ${cls}">${asum(v)}</td><td class="acts">${del}</td></tr>`;
     }).join("");
 
-    return monthHead("Приёмка WB") + upload + staged + `
+    const round = `<div style="margin:0 0 12px"><button data-act="pay-round">${A.pay.isRound() ? "Показать копейки" : "Округлить до рубля"}</button></div>`;
+
+    return monthHead("Приёмка WB") + upload + staged + round + `
       <div class="stats"><div class="card stat"><div class="mut">Засчитано</div><div class="big">${asum(counted)}</div></div>
         <div class="card stat"><div class="mut">Ждут решения</div><div class="big">${pending}</div></div>
         <div class="card stat"><div class="mut">Записей</div><div class="big">${list.length}</div></div></div>${bulk}

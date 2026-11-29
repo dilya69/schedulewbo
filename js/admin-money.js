@@ -151,9 +151,27 @@
     return monthHead("Приёмка WB") + upload + staged + round + `
       <div class="stats"><div class="card stat"><div class="mut">Засчитано</div><div class="big">${asum(counted)}</div></div>
         <div class="card stat"><div class="mut">Ждут решения</div><div class="big">${pending}</div></div>
-        <div class="card stat"><div class="mut">Записей</div><div class="big">${list.length}</div></div></div>${bulk}
+        <div class="card stat"><div class="mut">Записей</div><div class="big">${list.length}</div></div></div>${bulk}${accByPeople(list)}
       <div class="card tcard"><table class="tbl pay"><thead><tr><th>Дата</th><th>ПВЗ</th><th>Кто работал с 9:00</th><th>Решение</th><th class="num">Сумма</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="6" class="empty">За этот месяц данных о приёмке нет</td></tr>'}</tbody></table></div>`;
+  }
+
+  // сводка по людям: сколько всего пришлось на человека, сколько из этого засчитано и нет
+  function accByPeople(list) {
+    const map = new Map(), sum = { counted: 0, skipped: 0, pending: 0 };
+    list.forEach((a) => Acceptance.sharesOf(a).filter((x) => !x.off).forEach((x) => {
+      const r = map.get(x.employee_id) || { counted: 0, skipped: 0, pending: 0 };
+      r[a.status] += x.amount; sum[a.status] += x.amount;
+      map.set(x.employee_id, r);
+    }));
+    if (!map.size) return "";
+    const wait = list.some((a) => a.status === "pending" && (a.shares || []).length);
+    const cell = (n) => { const v = Math.round(n * 1e6) / 1e6; return `<td class="num ${v > 0 ? "pos" : v < 0 ? "neg" : ""}">${v ? asum(v) : '<span class="dash">—</span>'}</td>`; };
+    const cells = (r) => cell(r.counted + r.skipped + r.pending) + cell(r.counted) + cell(r.skipped) + (wait ? cell(r.pending) : "");
+    const rows = [...map].map(([id, r]) => ({ name: empName(id), r })).sort((a, b) => a.name.localeCompare(b.name, "ru"))
+      .map((x) => `<tr><td><b>${esc(x.name)}</b></td>${cells(x.r)}</tr>`).join("");
+    return `<div class="card tcard" style="margin-bottom:16px"><table class="tbl pay"><thead><tr><th>Сотрудник</th><th class="num">Всего</th><th class="num">Засчитано</th><th class="num">Не засчитано</th>${wait ? '<th class="num">Ждёт решения</th>' : ""}</tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td><b>Итого</b></td>${cells(sum)}</tr></tfoot></table></div>`;
   }
 
   async function takeFiles(files) {

@@ -454,11 +454,11 @@ const App = (() => {
   // Только «Тикеты»: 5 000 ₽ за каждые 2 недели (1–15 и 16–конец), «Весь месяц» = две половины. Можно вписать свою сумму за половину.
   const WD_SHORT = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
   const TICKET_HALF_PAY = 5000;
-  // Деньги: по умолчанию точно, до копеек; кнопка «Округлить» у админа округляет всё до рубля
-  const moneyVal = (n) => (state.roundPay ? Math.round(Number(n)) : Math.round(Number(n) * 1e8) / 1e8);
+  // Деньги: считаются точно, показываются с округлением до сотых (49,205 → 49,21); кнопка «Округлить» у админа округляет всё до рубля
+  const moneyVal = (n) => (state.roundPay ? Math.round(Number(n)) : Math.sign(Number(n)) * Math.round(Number((Math.abs(Number(n)) * 100).toFixed(6))) / 100);
   const fmtNum = (n) => {
     const v = moneyVal(n);
-    return Number.isInteger(v) ? v.toLocaleString("ru-RU") : v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+    return Number.isInteger(v) ? v.toLocaleString("ru-RU") : v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
   const fmtRub = (n) => `${fmtNum(n)} ₽`;
   function setRoundPay(on) {

@@ -489,19 +489,27 @@ async function fetchAll(table: string, build: (q: any) => any) {
 // сетевые сбои (сброс соединения, таймаут, DNS) и 5xx Яндекса: временные, их стоит повторить
 const TRANSIENT_RE = /HTTP 5\d\d|HTTP 429|error sending request|connection (reset|closed|error)|SendRequest|fetch failed|timed? ?out|aborted|network/i;
 
+// Общий лимит времени на одну ссылку: все повторы скачивания укладываются в него,
+// чтобы функция не упёрлась в таймаут Supabase и не оборвалась на полпути.
+let DEADLINE = Infinity;
+const msLeft = () => DEADLINE - Date.now();
+const sleep = (ms: number) => new Promise((res) => setTimeout(res, Math.max(0, ms)));
+
 async function fetchRetry(url: string, tries = 3): Promise<Response> {
   let lastErr: unknown;
   for (let i = 0; i < tries; i++) {
+    const left = msLeft();
+    if (left < 3000) break;
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      const r = await fetch(url, { signal: AbortSignal.timeout(Math.min(20000, left)) });
       if (r.status >= 500 || r.status === 429) throw new Error(`HTTP ${r.status}`);
       return r;
     } catch (e) {
       lastErr = e;
-      if (i < tries - 1) await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
+      if (i < tries - 1) await sleep(Math.min(1500 * (i + 1), msLeft() - 3000));
     }
   }
-  throw lastErr;
+  throw lastErr ?? new Error("timed out: не хватило времени на скачивание файла");
 }
 
 async function downloadYandex(publicUrl: string): Promise<ArrayBuffer> {
@@ -576,12 +584,13 @@ async function downloadOnce(publicUrl: string): Promise<ArrayBuffer> {
 // пробуем несколько раз с паузами и только потом сдаёмся; не временные ошибки (нет доступа, плохая ссылка) повторять нет смысла
 async function downloadXlsx(publicUrl: string): Promise<ArrayBuffer> {
   let lastErr: unknown;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     try { return await downloadOnce(publicUrl); }
     catch (e) {
       lastErr = e;
       if (!TRANSIENT_RE.test(String((e as any)?.message ?? e))) throw e;
-      await new Promise((r) => setTimeout(r, 3000));
+      if (msLeft() < 8000) break;
+      await sleep(3000);
     }
   }
   throw lastErr;
@@ -657,8 +666,10 @@ async function finishLink(link: Link, status: string, message: string, alert: st
     last_run_at: now, last_status: status, last_message: message, last_alert: alert,
     last_month: month ?? link.last_month, updated_at: now,
   }).eq("id", link.id);
-  // шлём админам только когда проблема новая или изменилась, а не каждые 10 минут
-  if (alert && alert !== prevAlert) await notifyAdmins(`📋 График из таблицы (${linkLabel(link, month)})\n` + message);
+  // шлём админам только когда проблема новая или изменилась; "transient:N" — служебный счётчик коротких сбоев
+  if (alert && alert !== prevAlert && !alert.startsWith("transient:")) {
+    await notifyAdmins(`📋 График из таблицы (${linkLabel(link, month)})\n` + message);
+  }
   return { id: link.id, status, message };
 }
 
@@ -756,9 +767,18 @@ async function syncOne(link: Link, usedMonths: Set<number>): Promise<Res> {
     return await finishLink(link, "ok", summary, null, monthLabel);
   } catch (e) {
     const msg = String((e as any)?.message ?? e);
-    // временный сбой (сеть, Яндекс/Microsoft 5xx, рассинхрон часов у Supabase): админам пишем, только если прошлый запуск тоже закончился ошибкой
     const transient = TRANSIENT_RE.test(msg) || /JWT issued at future/i.test(msg);
-    const alert = transient && link.last_status !== "error" ? null : "err:" + msg;
+    const prev = link.last_alert || "";
+    let alert: string;
+    if (!transient) {
+      alert = "err:" + msg;
+    } else if (prev.startsWith("err:")) {
+      alert = prev; // уже сообщали админам, повторно не пишем
+    } else {
+      // кратковременный сбой: считаем подряд идущие, админам пишем только с 3-го раза
+      const n = (prev.startsWith("transient:") ? Number(prev.slice(10)) || 0 : 0) + 1;
+      alert = n >= 3 ? "err:" + msg : "transient:" + n;
+    }
     return await finishLink(link, "error", "Ошибка автоимпорта: " + msg, alert, null);
   }
 }
@@ -780,7 +800,11 @@ Deno.serve(async (req) => {
   // по очереди, а не параллельно: ссылки на один месяц не должны писать в базу одновременно
   const usedMonths = new Set<number>();
   const results: Res[] = [];
-  for (const link of active) results.push(await syncOne(link as Link, usedMonths));
+  const budget = Math.floor(120000 / active.length); // на все ссылки вместе не больше ~2 минут
+  for (const link of active) {
+    DEADLINE = Date.now() + budget;
+    results.push(await syncOne(link as Link, usedMonths));
+  }
 
   const rank: Record<string, number> = { error: 3, attention: 2, ok: 1, skipped: 0 };
   const worst = results.reduce((w, r) => ((rank[r.status] ?? 0) > (rank[w] ?? 0) ? r.status : w), "skipped");

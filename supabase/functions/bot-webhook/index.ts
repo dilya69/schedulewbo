@@ -505,6 +505,17 @@ async function handleCallback(cb: any) {
   const chatId: number | undefined = cb.message?.chat?.id;
   const messageId: number | undefined = cb.message?.message_id;
 
+  // «Я здесь» в рабочем чате: нажимают и те, кого ещё нет в боте, поэтому до проверки доступа
+  if (data.startsWith("roll:") && chatId) {
+    try {
+      await handleRollPress(cb, chatId);
+    } catch (e) {
+      console.error("roll press", e);
+      await tg("answerCallbackQuery", { callback_query_id: cb.id, text: "Не получилось, нажмите ещё раз", show_alert: true });
+    }
+    return;
+  }
+
   const emp = await getEmployee(cb.from?.id);
   if (!emp || !chatId || !messageId) {
     await tg("answerCallbackQuery", { callback_query_id: cb.id, text: "Нет доступа", show_alert: true });
@@ -942,6 +953,7 @@ function settingsKb(c: any) {
       [{ text: "🕗 Время объявления", callback_data: "st:tm" }, { text: "⏰ Напоминание /help", callback_data: "st:r" }],
       [{ text: "👥 Кого звать по /help", callback_data: "st:p" }],
       [{ text: `🔑 Доступ по чату ${onOff(c.access_on)}`, callback_data: "st:t:access_on" }],
+      ...(c.access_on ? [[{ text: "🙋 Отметиться", callback_data: "st:roll" }, { text: "🔎 Кого нет в чате", callback_data: "st:miss" }]] : []),
       [{ text: "Закрыть", callback_data: "st:x" }],
     ],
   };
@@ -966,6 +978,17 @@ async function handleSettingsCallback(cb: any, emp: any) {
   const chat = await getChat(chatId);
   if (!chat) return await ans("Чат не подключён: напишите /help_here");
   await ans();
+
+  if (data === "st:roll") {
+    if (!chat.access_on) return;
+    const thread = cb.message.is_topic_message ? { message_thread_id: cb.message.message_thread_id } : {};
+    await tg("deleteMessage", { chat_id: chatId, message_id: messageId });
+    return await sendMessage(chatId, "🙋 <b>Отметьтесь, пожалуйста</b>\nНажмите кнопку, чтобы получить доступ к боту с графиком. Если доступ уже есть, нажать тоже можно.", {
+      ...thread,
+      reply_markup: { inline_keyboard: [[{ text: "✋ Я здесь", callback_data: `roll:${cb.from.id}` }]] },
+    });
+  }
+  if (data === "st:miss") return await reportNotInChat(chatId, cb.from.id);
 
   if (data === "st:x") return await tg("deleteMessage", { chat_id: chatId, message_id: messageId });
   if (data === "st:m") return await showSettings(chatId, messageId, chat);
@@ -1208,6 +1231,59 @@ async function handleChatMember(u: any) {
   const was = inChat(u.old_chat_member), now = inChat(u.new_chat_member);
   if (was === now || !(await isAccessChat(u.chat.id))) return;
   await (now ? grantByChat : revokeByChat)(u.new_chat_member.user);
+}
+
+// нажали «Я здесь»: добавляем только тех, кого нет в боте. Закрытый доступ эта кнопка не возвращает.
+async function handleRollPress(cb: any, chatId: number) {
+  const ans = (text: string) => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: true });
+  const user = cb.from;
+  if (!(await isAccessChat(chatId))) return await ans("Доступ по этому чату выключен");
+  const member = (await tgJson("getChatMember", { chat_id: chatId, user_id: user.id }))?.result;
+  if (!inChat(member)) return await ans("Кнопка только для участников чата");
+
+  let emp = (await db(`employees?select=id,is_active,tg_id&tg_id=eq.${user.id}&limit=1`))[0];
+  if (!emp && user.username) {
+    const pattern = encodeURIComponent(String(user.username).replace(/_/g, "\\_"));
+    emp = (await db(`employees?select=id,is_active,tg_id&tg_id=lt.0&tg_username=ilike.${pattern}&limit=1`))[0];
+  }
+  if (emp && !emp.is_active) return await ans("Доступ сейчас закрыт. Напишите администратору.");
+  if (emp && Number(emp.tg_id) > 0) return await ans("Вы уже в боте 👍");
+
+  await grantByChat(user);
+  await ans("Готово! Откройте бота и нажмите /start");
+  const adminId = Number(String(cb.data).split(":")[1]);
+  const admin = await getEmployee(adminId);
+  if (!admin?.is_admin) return;
+  const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || "Без имени";
+  const who = `${escapeText(name)}${user.username ? ` (@${user.username})` : ""}`;
+  await sendMessage(adminId, emp
+    ? `🔗 Отметился(ась): ${who} — привязан(а) к уже заведённой карточке.`
+    : `➕ Добавлен(а) в бота: ${who}. Проверьте имя в «Сотрудниках», чтобы оно совпадало с графиком и не было дубля.`);
+}
+
+const escapeText = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// кто есть в боте, но не состоит в рабочем чате (только показываем админу в личку, ничего не меняем)
+async function reportNotInChat(chatId: number, adminId: number) {
+  const people = await db("employees?select=full_name,tg_id,tg_username&is_active=eq.true&order=full_name.asc&limit=300");
+  const known = people.filter((e: any) => Number(e.tg_id) > 0);
+  const out: any[] = [], unknown: any[] = [];
+  for (let i = 0; i < known.length; i += 10) {
+    await Promise.all(known.slice(i, i + 10).map(async (e: any) => {
+      const r = await tgJson("getChatMember", { chat_id: chatId, user_id: Number(e.tg_id) });
+      if (r?.ok) { if (!inChat(r.result)) out.push(e); }
+      else if (/user not found|participant_id_invalid|member not found/i.test(r?.description ?? "")) out.push(e);
+      else unknown.push(e);
+    }));
+  }
+  const list = (arr: any[]) => arr
+    .map((e) => `• ${escapeText(e.full_name)}${e.tg_username ? ` (@${e.tg_username})` : ""}`)
+    .sort().join("\n");
+  const noTg = people.filter((e: any) => !(Number(e.tg_id) > 0));
+  const parts = [out.length ? `<b>Есть в боте, но нет в чате (${out.length}):</b>\n${list(out)}` : "✅ Все, кого удалось проверить, состоят в чате."];
+  if (noTg.length) parts.push(`<b>Ещё не открывали бота, проверить нельзя (${noTg.length}):</b>\n${list(noTg)}`);
+  if (unknown.length) parts.push(`<b>Не получилось проверить (${unknown.length}):</b>\n${list(unknown)}`);
+  await sendMessage(adminId, parts.join("\n\n"));
 }
 
 // Telegram присылает события chat_member, только если попросить об этом в настройках вебхука

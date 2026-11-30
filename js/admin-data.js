@@ -97,7 +97,7 @@
       h += sec(p.unmatchedPvz.length ? "warn" : "", "Какой это ПВЗ в приложении?", rows + '<div class="mut">Выбор запомнится. Если не выбрать, блок будет пропущен.</div>');
     }
     if (im.nameKeys.length) {
-      const act = S.employees.filter((e) => e.is_active !== false);
+      const act = S.employees.filter((e) => (e.is_active !== false || e.terminated_at));
       const rows = im.nameKeys.map((key, i) => {
         const cur = im.mappings.emp[key] || "", info = im.names[key];
         return `<div class="irow"><span><b>${esc(info.name)}</b> <small>${info.ambiguous ? "подходит нескольким · " : ""}встречается ${info.count} раз(а)${info.examples?.length ? ": " + esc(info.examples[0]) : ""}</small></span>

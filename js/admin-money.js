@@ -9,7 +9,7 @@
   const empName = (id) => (emp(id) ? fullName(emp(id)) : "—");
   const dmy = (d) => String(d).slice(0, 10).split("-").reverse().join(".");
   const $v = (id) => document.getElementById(id).value;
-  const activeEmps = () => S.employees.filter((e) => e.is_active !== false && !A.pay.isBoss(e))
+  const activeEmps = () => S.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !A.pay.isBoss(e))
     .sort((a, b) => fullName(a).localeCompare(fullName(b), "ru"));
   const empOptions = (cur) => activeEmps().map((e) => `<option value="${e.id}" ${cur === e.id ? "selected" : ""}>${esc(fullName(e))}</option>`).join("");
   const monthHead = (title, right = "") => `<div class="head"><div class="ttl"><h1>${title} · ${A.MONTHS[S.month]} ${S.year}</h1>
@@ -69,7 +69,7 @@
   async function tEnter() { T.list = await Api.getAllowances(); }
 
   function tView() {
-    const items = T.list.filter((a) => emp(a.employee_id)?.is_active !== false)
+    const items = T.list.filter((a) => { const e = emp(a.employee_id); return e?.is_active !== false || e.terminated_at; })
       .sort((a, b) => empName(a.employee_id).localeCompare(empName(b.employee_id), "ru"));
     const half = (a) => (a.amount !== null && a.amount !== undefined && a.amount !== "" ? Number(a.amount) : HALF);
     const rows = items.map((a) => `<tr><td><b>${esc(empName(a.employee_id))}</b></td>

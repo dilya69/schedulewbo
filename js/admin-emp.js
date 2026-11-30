@@ -35,24 +35,24 @@
 
   function view() {
     setTimeout(applySearch, 0);
-    const act = S.employees.filter((e) => e.is_active !== false).sort((a, b) => {
+    const act = S.employees.filter((e) => (e.is_active !== false || e.terminated_at)).sort((a, b) => {
       const pa = pinIdx(a), pb = pinIdx(b);
       if (pa >= 0 || pb >= 0) return (pa >= 0 ? pa : 99) - (pb >= 0 ? pb : 99);
       return sortKey(a).localeCompare(sortKey(b), "ru");
     });
-    const wait = S.employees.filter((e) => e.is_active === false);
+    const wait = S.employees.filter((e) => e.is_active === false && !e.terminated_at);
     const key = (e) => esc((e.full_name + " " + (e.real_name || "") + " " + (e.tg_username || "") + " " + (e.phone || "") + " " + (e.position || "")).toLowerCase());
     const pvzOf = {};
     (S.shifts || []).forEach((sh) => { (pvzOf[sh.employee_id] = pvzOf[sh.employee_id] || new Set()).add(sh.pvz_id); });
     const positions = [...new Set(act.map((e) => e.position || "Менеджер"))].sort((a, b) => a.localeCompare(b, "ru"));
     const chip = (k, l) => `<button class="fchip${E.f === k ? " on" : ""}" data-act="emp-f:${k}">${l}</button>`;
     const rows = act.map((e) => `<tr data-key="${key(e)}" data-tr="${isTrainee(e) ? 1 : 0}" data-adm="${e.is_admin ? 1 : 0}" data-cam="${e.camera_access ? 1 : 0}" data-pos="${esc(e.position || "Менеджер")}" data-pvz="${esc([...(pvzOf[e.id] || [])].join(","))}"><td><b>${esc(fullName(e))}</b>${e.real_name ? `<div class="mut">в календаре: ${esc(e.full_name)}</div>` : ""}</td>
-      <td>${esc(e.position || "Менеджер")}</td>
+      <td>${esc(e.position || "Менеджер")}${e.terminated_at ? `<div class="mut">уволен, удалим ${e.delete_after.split("-").reverse().join(".")}</div>` : ""}</td>
       <td>${safeUser(e.tg_username) ? `<a class="lnk" href="https://t.me/${safeUser(e.tg_username)}" target="_blank" rel="noopener">@${safeUser(e.tg_username)}</a>` : '<span class="dash">—</span>'}</td>
       <td>${esc(e.phone || "") || '<span class="dash">—</span>'}</td><td>${badges(e)}</td><td class="num">${seen(e)}</td>
-      <td class="acts">${isBoss(e) ? "" : `<button class="btn" data-act="emp-sched:${e.id}">График</button>`}<button class="btn" data-act="emp-edit:${e.id}">Изменить</button><button class="btn no" data-act="emp-fire:${e.id}">Уволить</button></td></tr>`).join("");
+      <td class="acts">${isBoss(e) ? "" : `<button class="btn" data-act="emp-sched:${e.id}">График</button>`}<button class="btn" data-act="emp-edit:${e.id}">Изменить</button>${e.terminated_at ? `<button class="btn ok" data-act="emp-grant:${e.id}">Вернуть</button>` : ""}<button class="btn no" data-act="emp-fire:${e.id}">Уволить</button></td></tr>`).join("");
     const pend = wait.map((e) => `<tr><td><b>${esc(fullName(e))}</b></td>
-      <td>${e.tg_id > 0 ? "ID " + e.tg_id : "ждёт первого входа"}${e.tg_username ? " · @" + esc(e.tg_username) : ""}${e.terminated_at ? " · уволен" : ""}</td>
+      <td>${e.tg_id > 0 ? "ID " + e.tg_id : "ждёт первого входа"}${e.tg_username ? " · @" + esc(e.tg_username) : ""}</td>
       <td class="acts"><button class="btn ok" data-act="emp-grant:${e.id}">Дать доступ</button><button class="btn" data-act="emp-edit:${e.id}">Изменить</button><button class="btn no" data-act="emp-fire:${e.id}">Удалить</button></td></tr>`).join("");
     return `<div class="head"><div class="ttl"><h1>Сотрудники</h1><span class="pill">${act.length} чел.</span></div>
       <div class="ag"><button class="p" data-act="emp-add">+ Добавить сотрудника</button></div></div>
@@ -160,11 +160,11 @@
     if (id === S.me.id) return toast("Нельзя уволить самого себя");
     const e = byId(id);
     A.modal(`${e?.is_active === false ? "Удалить" : "Уволить"}: ${e?.full_name || ""}`, `
-      <p style="font-size:14px;line-height:1.5;margin:0 0 14px">Данные можно удалить через 7 дней (есть время передумать) или сразу и без возврата. Сначала лучше выгрузить историю смен и выплат.</p>
+      <p style="font-size:14px;line-height:1.5;margin:0 0 14px">Доступ к боту закроется сразу. Данные можно оставить до конца месяца или удалить сразу и без возврата. Сначала лучше выгрузить историю смен и выплат.</p>
       <div style="display:grid;gap:8px">
         <button class="btn" data-act="emp-history:${id}">Выгрузить данные сотрудника (в Telegram)</button>
-        <button class="btn" data-act="emp-softdel:${id}">Уволить (удалить через 7 дней)</button>
-        <button class="btn no" data-act="emp-hard:${id}">Удалить сразу, без возврата</button></div>`, null);
+        <button class="btn" data-act="emp-softdel:${id}">Уволить (удалить в конце месяца)</button>
+        <button class="btn no" data-act="emp-hard:${id}">Уволить сразу (без возврата)</button></div>`, null);
   }
 
   A.section("emp", { view, enter: reload });
@@ -177,7 +177,7 @@
     catch (e) { toast("🚫 " + (e.message || e)); }
   });
   A.act("emp-softdel", async (id) => {
-    try { await Api.deleteEmployee(id); await reload(); A.closeModal(); A.render(); toast("✅ Уволен. Данные удалятся через 7 дней"); }
+    try { await Api.deleteEmployee(id); await reload(); A.closeModal(); A.render(); toast("✅ Уволен. Данные удалятся в конце месяца"); }
     catch (e) { toast("🚫 " + (e.message || e)); }
   });
   A.act("emp-hard", async (id) => {

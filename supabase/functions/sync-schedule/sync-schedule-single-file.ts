@@ -259,14 +259,14 @@ const SheetImport = (() => {
       empByKey.set(k, arr);
     };
     for (const e of employees) {
-      if (e.is_active === false) continue;
+      if (e.is_active === false && !e.terminated_at) continue;
       addAlias(normKey(e.full_name), e);
       String(e.sheet_alias || "").split(/[;\n]/).forEach((a) => addAlias(normKey(a), e));
     }
     const resolveEmp = (k) => {
       const m = mappings.emp?.[k];
       if (m === "__skip__") return "skip";
-      if (m) { const e = employees.find((x) => x.id === m && x.is_active !== false); if (e) return e; }
+      if (m) { const e = employees.find((x) => x.id === m && (x.is_active !== false || x.terminated_at)); if (e) return e; }
       const arr = empByKey.get(k);
       if (!arr || !arr.length) return null;
       return arr.length === 1 ? arr[0] : { ambiguous: true };

@@ -941,6 +941,7 @@ function settingsKb(c: any) {
       [{ text: `/need ${onOff(c.need_on)}`, callback_data: "st:t:need_on" }, { text: `☀️ Объявление ${onOff(c.morning_on)}`, callback_data: "st:t:morning_on" }],
       [{ text: "🕗 Время объявления", callback_data: "st:tm" }, { text: "⏰ Напоминание /help", callback_data: "st:r" }],
       [{ text: "👥 Кого звать по /help", callback_data: "st:p" }],
+      [{ text: `🔑 Доступ по чату ${onOff(c.access_on)}`, callback_data: "st:t:access_on" }],
       [{ text: "Закрыть", callback_data: "st:x" }],
     ],
   };
@@ -969,7 +970,7 @@ async function handleSettingsCallback(cb: any, emp: any) {
   if (data === "st:x") return await tg("deleteMessage", { chat_id: chatId, message_id: messageId });
   if (data === "st:m") return await showSettings(chatId, messageId, chat);
 
-  let m = data.match(/^st:t:(help_on|today_on|need_on|morning_on)$/);
+  let m = data.match(/^st:t:(help_on|today_on|need_on|morning_on|access_on)$/);
   if (m) {
     const patch: any = { [m[1]]: !chat[m[1]] };
     // если время объявления сегодня уже прошло, первое объявление будет завтра
@@ -1161,6 +1162,66 @@ async function handleToolsCallback(cb: any, emp: any): Promise<boolean> {
   return false;
 }
 
+// ---------- Доступ по составу рабочего чата ----------
+// Включается в настройках чата (access_on). Бот должен быть админом чата.
+
+async function isAccessChat(chatId: number): Promise<boolean> {
+  const rows = await db(`help_chats?select=chat_id&chat_id=eq.${chatId}&access_on=is.true&limit=1`);
+  return rows.length > 0;
+}
+
+// человека добавили в чат: открываем доступ (или заводим сотрудника)
+async function grantByChat(user: any) {
+  if (!user || user.is_bot) return;
+  const cols = "id,is_active";
+  let emp = (await db(`employees?select=${cols}&tg_id=eq.${user.id}&limit=1`))[0];
+  if (!emp && user.username) {
+    // заведён вручную по @username и ещё не открывал бота (tg_id отрицательный)
+    const pattern = encodeURIComponent(String(user.username).replace(/_/g, "\\_"));
+    emp = (await db(`employees?select=${cols}&tg_id=lt.0&tg_username=ilike.${pattern}&limit=1`))[0];
+    if (emp) await dbReq("PATCH", `employees?id=eq.${emp.id}`, { tg_id: user.id, tg_username: user.username });
+  }
+  if (!emp) {
+    const full_name = [user.first_name, user.last_name].filter(Boolean).join(" ") || "Без имени";
+    await dbReq("POST", "employees", { tg_id: user.id, tg_username: user.username ?? null, full_name, is_active: true });
+  } else if (!emp.is_active) {
+    await dbReq("PATCH", `employees?id=eq.${emp.id}`, { is_active: true });
+  }
+}
+
+// человека исключили или он вышел: доступ закрываем, данные храним до конца месяца
+async function revokeByChat(user: any) {
+  if (!user || user.is_bot) return;
+  const emp = (await db(`employees?select=id,is_admin,position&tg_id=eq.${user.id}&is_active=eq.true&limit=1`))[0];
+  if (!emp || emp.is_admin || /^начальник/i.test(String(emp.position ?? "").trim())) return;
+  const [y, m] = todayYmd().split("-").map(Number);
+  await dbReq("PATCH", `employees?id=eq.${emp.id}`, {
+    is_active: false,
+    terminated_at: new Date().toISOString(),
+    delete_after: new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10),
+  });
+}
+
+const inChat = (m: any) => ["creator", "administrator", "member"].includes(m?.status) || (m?.status === "restricted" && m.is_member);
+
+async function handleChatMember(u: any) {
+  const was = inChat(u.old_chat_member), now = inChat(u.new_chat_member);
+  if (was === now || !(await isAccessChat(u.chat.id))) return;
+  await (now ? grantByChat : revokeByChat)(u.new_chat_member.user);
+}
+
+// Telegram присылает события chat_member, только если попросить об этом в настройках вебхука
+async function ensureMemberUpdates() {
+  if (!WEBHOOK_SECRET) return;
+  const info = (await tgJson("getWebhookInfo", {}))?.result;
+  if (!info?.url || info.allowed_updates?.includes("chat_member")) return;
+  await tg("setWebhook", {
+    url: info.url,
+    secret_token: WEBHOOK_SECRET,
+    allowed_updates: ["message", "callback_query", "chat_member", "my_chat_member"],
+  });
+}
+
 // ---------- Сообщения в группе ----------
 
 async function handleGroupMessage(msg: any) {
@@ -1239,6 +1300,7 @@ async function runTick() {
   const today = todayYmd();
   const minutes = nowMinutes();
   const chats = await db("help_chats?select=*");
+  if (chats.some((c: any) => c.access_on)) await ensureMemberUpdates().catch((e) => console.error("webhook updates", e));
 
   for (const c of chats) {
     try {
@@ -1648,6 +1710,11 @@ Deno.serve(async (req) => {
 
     if (update.callback_query) {
       await handleCallback(update.callback_query);
+      return new Response("ok");
+    }
+
+    if (update.chat_member) {
+      await handleChatMember(update.chat_member);
       return new Response("ok");
     }
 

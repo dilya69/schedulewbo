@@ -1684,12 +1684,12 @@ const App = (() => {
     const PINNED = ["светлана", "иван", "яна"];
     const sortKey = (e) => String((e && (e.real_name || e.full_name)) || "").trim().toLowerCase().replace(/ё/g, "е");
     const pinIndex = (e) => PINNED.indexOf(String(e.full_name || "").trim().toLowerCase());
-    const active = state.employees.filter((e) => e.is_active !== false).slice().sort((a, b) => {
+    const active = state.employees.filter((e) => (e.is_active !== false || e.terminated_at)).slice().sort((a, b) => {
       const pa = pinIndex(a), pb = pinIndex(b);
       if (pa >= 0 || pb >= 0) return (pa >= 0 ? pa : 99) - (pb >= 0 ? pb : 99);
       return sortKey(a).localeCompare(sortKey(b), "ru");
     });
-    const pending = state.employees.filter((e) => e.is_active === false);
+    const pending = state.employees.filter((e) => e.is_active === false && !e.terminated_at);
 
     if (countEl) countEl.textContent = `${active.length} чел.`;
     const flt = document.getElementById("empFilters");
@@ -1703,7 +1703,7 @@ const App = (() => {
         <div class="avatar" style="background:${colorForName(e.full_name)}; box-shadow:0 0 0 2px ${e.avatar_frame || DEFAULT_FRAME_COLOR};">${avatarInnerHtml(e, e.avatar_emoji || e.full_name[0] || "?")}</div>
         <div class="info">
           <div class="name">${escapeHtml(fullName(e))}${state.employee.is_admin && safeUser(e.tg_username) ? ` <span class="tg-handle" style="font-weight:400; font-size:12px; color:var(--text-secondary, #8e8e93);">@${safeUser(e.tg_username)}</span>` : ""}</div>
-          <div class="role">${escapeHtml(e.position || "Менеджер")}</div>
+          <div class="role">${escapeHtml(e.position || "Менеджер")}${e.terminated_at ? ` • уволен, удалим ${e.delete_after.split("-").reverse().join(".")}` : ""}</div>
         </div>
         <i data-lucide="chevron-down" class="emp-chevron"></i>
         <div class="actions">
@@ -1723,7 +1723,7 @@ const App = (() => {
             <div class="avatar" style="background:#8e8e93;">${e.avatar_emoji ? escapeHtml(e.avatar_emoji) : escapeHtml(e.full_name[0] || "?")}</div>
             <div class="info">
               <div class="name">${escapeHtml(fullName(e))}</div>
-              <div class="role">${e.tg_id > 0 ? "ID: " + e.tg_id : "ждёт первого входа"}${e.tg_username ? " • @" + escapeHtml(e.tg_username) : ""}${e.terminated_at ? " • уволен" : ""}</div>
+              <div class="role">${e.tg_id > 0 ? "ID: " + e.tg_id : "ждёт первого входа"}${e.tg_username ? " • @" + escapeHtml(e.tg_username) : ""}</div>
             </div>
             <div class="actions">
               <button class="grant-btn" onclick="App.grantAccess('${e.id}')" title="Дать доступ"><i data-lucide="check"></i></button>
@@ -1933,17 +1933,18 @@ const App = (() => {
     const name = state.employees.find((e) => e.id === id)?.full_name || "";
     openModal(`Уволить: ${name}`, `
       <p style="font-size:13px; color:var(--text); line-height:1.5; margin-bottom:10px;">
-        Данные сотрудника можно удалить через 7 дней (стандартный вариант, есть время передумать)
-        либо сразу и без возврата. Рекомендуем сначала скачать его историю смен и зарплат.
+        Доступ к боту закроется сразу в обоих случаях. «Уволить»: сотрудник останется в графике и зарплате,
+        данные удалятся 1-го числа следующего месяца. «Уволить сразу»: данные удалятся без возврата.
+        Лучше сначала скачать историю смен и зарплат.
       </p>
       <button type="button" class="add-shift-btn" onclick="App.exportEmployeeHistory('${id}')"><i data-lucide="download"></i> Скачать данные сотрудника</button>
-      <button type="button" class="add-shift-btn" style="border-color:#ff3b30; color:#ff3b30; margin-top:6px;" onclick="App.hardDeleteNow('${id}')"><i data-lucide="alert-octagon"></i> Удалить сразу, без ожидания</button>
+      <button type="button" class="add-shift-btn" style="border-color:#ff3b30; color:#ff3b30; margin-top:6px;" onclick="App.hardDeleteNow('${id}')"><i data-lucide="alert-octagon"></i> Уволить сразу</button>
     `, null, {
-      label: "Уволить (удалить через 7 дней)",
+      label: "Уволить (удалить в конце месяца)",
       action: async () => {
         try {
           await Api.deleteEmployee(id);
-          toast("✅ Уволен. Данные будут удалены через 7 дней");
+          toast("✅ Уволен. Данные удалятся в конце месяца");
           state.employees = await Api.getEmployees();
           renderEmployees();
           renderManagement();
@@ -2270,7 +2271,7 @@ const App = (() => {
 
     let fund = 0, totalShiftsAll = 0;
     // начальники (Иван, Светлана) не участвуют в зарплатах
-    const activeEmployees = state.employees.filter((e) => e.is_active !== false && !isBoss(e));
+    const activeEmployees = state.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e));
 
     const rows = activeEmployees.map((e) => {
       const empShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, state.payPeriod));
@@ -2705,7 +2706,7 @@ const App = (() => {
     const el = document.getElementById("allowancesList");
     if (!el) return;
     const byEmp = (id) => state.employees.find((e) => e.id === id);
-    const items = state.allowances.filter((a) => byEmp(a.employee_id)?.is_active !== false);
+    const items = state.allowances.filter((a) => { const e = byEmp(a.employee_id); return e?.is_active !== false || e.terminated_at; });
     const cnt = document.getElementById("alCount");
     if (cnt) cnt.textContent = items.length ? `(${items.length})` : "";
     el.innerHTML = items.map((a) => {
@@ -2730,7 +2731,7 @@ const App = (() => {
   function openAllowanceModal(id) {
     const cur = id ? state.allowances.find((a) => a.id === id) : null;
     const empOptions = state.employees
-      .filter((e) => e.is_active !== false && !isBoss(e))
+      .filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e))
       .map((e) => `<option value="${e.id}" ${cur?.employee_id === e.id ? "selected" : ""}>${escapeHtml(fullName(e))}</option>`).join("");
     openModal(cur ? "Изменить тикеты" : "Назначить тикеты", `
       <label>Сотрудник</label><select id="f_al_emp" ${cur ? "disabled" : ""}>${empOptions}</select>
@@ -2769,7 +2770,7 @@ const App = (() => {
 
   function openBonusFineModal(kind) {
     const empOptions = state.employees
-      .filter((e) => e.is_active !== false)
+      .filter((e) => (e.is_active !== false || e.terminated_at))
       .map((e) => `<option value="${e.id}">${escapeHtml(fullName(e))}</option>`).join("");
     openModal((kind === "bonus" ? "Начислить бонус" : "Оформить штраф") + ` — ${MONTHS[state.month]} ${state.year}`, `
       <label>Сотрудник</label><select id="f_employee">${empOptions}</select>
@@ -3104,7 +3105,7 @@ const App = (() => {
 
     // 3) какому сотруднику соответствует имя из таблицы
     if (imp.nameKeys.length) {
-      const active = state.employees.filter((e) => e.is_active !== false);
+      const active = state.employees.filter((e) => (e.is_active !== false || e.terminated_at));
       const rows = imp.nameKeys.map((key, i) => {
         const cur = imp.mappings.emp[key] || "";
         const info = imp.names[key];
@@ -3218,7 +3219,7 @@ const App = (() => {
 
   function buildPayroll() {
     let csv = csvRow(["Сотрудник", "Смены", "Сумма по тарифам", "Бонусы", "Штрафы", "Итого"]);
-    state.employees.filter((e) => e.is_active !== false && !isBoss(e)).forEach((e) => {
+    state.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e)).forEach((e) => {
       const empShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, state.payPeriod));
       const base = empShifts.reduce((sum, s) => sum + shiftAmount(s, state.pvz.find((p) => p.id === s.pvz_id)), 0);
       const bf = state.bonusesFines.filter((b) => b.employee_id === e.id && bfInPeriod(b, state.payPeriod));

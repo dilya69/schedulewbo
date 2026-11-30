@@ -26,6 +26,11 @@
   function chatCard(c) {
     const sw = (key, label, hint) => `<button class="chip ${c[key] ? "on" : ""}" data-act="ch-t:${c.chat_id}:${key}" ${C.busy ? "disabled" : ""}>${c[key] ? "✅" : "⬜"} ${label}</button><span class="mut" style="margin-right:10px">${hint}</span>`;
     return `<div class="card side" style="margin-bottom:16px"><div class="dh" style="margin-top:0">${esc(c.title || "Рабочий чат")}</div>
+      <div class="dh">Доступ к боту по составу чата</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="chip ${c.access_on ? "on" : ""}" data-act="ch-t:${c.chat_id}:access_on" ${C.busy ? "disabled" : ""}>${c.access_on ? "✅ Включено" : "⬜ Выключено"}</button>
+        <span class="mut">добавили в чат — доступ есть, исключили — нет (админов не трогаем)</span>
+      </div>
       <div class="dh">Команды в чате</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px 0;align-items:center">
         ${sw("help_on", "/help", "позвать тех, кто смотрит камеры")}

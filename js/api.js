@@ -412,7 +412,7 @@ const Api = (() => {
 
   // ---------- СОТРУДНИКИ ----------
   // явный список: зарплатные колонки (default_rate, rating, pay_type, fixed_salary) закрыты от чтения
-  const EMP_COLS = "id,tg_id,tg_username,full_name,position,avatar_emoji,is_admin,is_active,created_at,avatar_frame,sheet_alias,avatar_photo_url,avatar_use_photo,birth_day,birth_month,phone,camera_access,real_name,last_seen_at,trainee_from,help_pvz_ids";
+  const EMP_COLS = "id,tg_id,tg_username,full_name,position,avatar_emoji,is_admin,is_active,created_at,avatar_frame,sheet_alias,avatar_photo_url,avatar_use_photo,birth_day,birth_month,phone,camera_access,real_name,last_seen_at,trainee_from,help_pvz_ids,terminated_at,delete_after";
   async function getEmployees() {
     const { data, error } = await client.from("employees").select(EMP_COLS).order("full_name");
     if (error) throw error;
@@ -448,8 +448,11 @@ const Api = (() => {
     if (error) throw error;
   }
 
+  // увольнение: доступ закрывается сразу, данные удаляются 1-го числа следующего месяца
   async function deleteEmployee(id) {
-    const { error } = await client.from("employees").update({ is_active: false }).eq("id", id);
+    const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(new Date()).split("-").map(Number);
+    const delete_after = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+    const { error } = await client.from("employees").update({ is_active: false, terminated_at: new Date().toISOString(), delete_after }).eq("id", id);
     if (error) throw error;
   }
 

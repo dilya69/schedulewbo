@@ -466,7 +466,7 @@ const Admin = (() => {
   // ---------- Сотрудники (просмотр) ----------
   function viewEmp() {
     const act = S.employees.filter((e) => e.is_active !== false).sort((a, b) => String(a.full_name).localeCompare(String(b.full_name), "ru"));
-    const wait = S.employees.filter((e) => e.is_active === false);
+    const wait = S.employees.filter((e) => e.is_active === false && !e.terminated_at);
     const tbl = (arr) => `<table class="tbl"><tr><th>Имя в календаре</th><th>Полное имя</th><th>Должность</th><th>Telegram</th></tr>${arr.map((e) =>
       `<tr><td><b>${esc(e.full_name)}</b></td><td>${esc(e.real_name || "—")}</td><td>${esc(e.position || "—")}</td><td>${e.tg_username ? "@" + esc(e.tg_username) : "—"}</td></tr>`).join("")}</table>`;
     return `<div class="head"><h1>Сотрудники</h1><span class="pill">${act.length} активных</span></div>

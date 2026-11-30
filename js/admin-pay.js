@@ -115,7 +115,7 @@
 
   // ---- расчёт ----
   function compute() {
-    const emps = S.employees.filter((e) => e.is_active !== false && !isBoss(e))
+    const emps = S.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e))
       .sort((a, b) => fullName(a).localeCompare(fullName(b), "ru"));
     return emps.map((e) => {
       const shifts = S.shifts.filter((s) => s.employee_id === e.id && inPeriod(s.shift_date, P.period))

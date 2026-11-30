@@ -31,6 +31,10 @@
         <button class="chip ${c.access_on ? "on" : ""}" data-act="ch-t:${c.chat_id}:access_on" ${C.busy ? "disabled" : ""}>${c.access_on ? "✅ Включено" : "⬜ Выключено"}</button>
         <span class="mut">добавили в чат — доступ есть, исключили — нет (админов не трогаем)</span>
       </div>
+      ${c.access_on ? `<div class="chips" style="margin-top:8px">
+        <button class="chip" data-act="ch-roll:${c.chat_id}" ${C.busy ? "disabled" : ""}>🙋 Отметиться</button>
+        <button class="chip" data-act="ch-miss:${c.chat_id}" ${C.busy ? "disabled" : ""}>🔎 Кого нет в чате</button>
+      </div>` : ""}
       <div class="dh">Команды в чате</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px 0;align-items:center">
         ${sw("help_on", "/help", "позвать тех, кто смотрит камеры")}
@@ -101,6 +105,23 @@
     const id = e.target.dataset?.chtime;
     if (!id || !e.target.value) return;
     patchChat(id, { morning_time: e.target.value, morning_on: true, morning_last: mskMinutes() >= toMin(e.target.value) ? mskToday() : null });
+  });
+
+  A.act("ch-roll", async (id) => {
+    if (!confirm(`Отправить в чат «${find(id)?.title || "Рабочий чат"}» сообщение с кнопкой «Я здесь»?`)) return;
+    try {
+      await Api.sendScheduleCheck({ kind: "roll_call", chat_id: Number(id), admin_tg_id: S.me.tg_id });
+      toast("✅ Отправлено. О новых бот напишет тебе в личку");
+    } catch (e) { toast("🚫 " + (e.message || e)); }
+  });
+  A.act("ch-miss", async (id) => {
+    toast("Проверяю…");
+    try {
+      const r = await Api.sendScheduleCheck({ kind: "chat_missing", chat_id: Number(id) });
+      const list = (title, arr) => (arr?.length ? `<div class="dh">${title} (${arr.length})</div><div style="line-height:1.7">${arr.map(esc).join("<br>")}</div>` : "");
+      A.modal("Кого нет в чате", (list("Есть в боте, но нет в чате", r.missing) || "<p>✅ Все, кого удалось проверить, состоят в чате.</p>")
+        + list("Ещё не открывали бота, проверить нельзя", r.noTg) + list("Не получилось проверить", r.unknown), null);
+    } catch (e) { toast("🚫 " + (e.message || e)); }
   });
 
   async function savePvz(empId, next) {

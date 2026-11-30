@@ -13,6 +13,8 @@
 //   { resend_broadcast_id }  — напомнить тем, кто ещё не нажал «Принял(а)»
 //   { kind: "refresh_commands", chat_id } — перезаписать меню команд «/» в рабочем чате по его настройкам
 //                              (вызывает админка после переключения /help, /today, /need)
+//   { kind: "roll_call", chat_id, admin_tg_id } — сообщение «Отметьтесь» с кнопкой «Я здесь» в рабочий чат
+//   { kind: "chat_missing", chat_id } — кто есть в боте, но не состоит в рабочем чате
 //
 // Секреты: BOT_TOKEN (уже есть). SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY Supabase подставляет сам.
 // Деплой: supabase functions deploy broadcast-check --no-verify-jwt
@@ -141,6 +143,47 @@ Deno.serve(async (req) => {
       const j = await r.json().catch(() => ({}));
       if (!j.ok) { console.error("setMyCommands", JSON.stringify(j)); return json({ error: "Telegram не принял меню" }, 502); }
       return json({ ok: true, commands: commands.map((x) => x.command) });
+    }
+
+    // ---- «Отметиться» и «Кого нет в чате» (то же, что кнопки в /settings; нажатие «Я здесь» ловит bot-webhook) ----
+    if (input.kind === "roll_call" || input.kind === "chat_missing") {
+      const chatId = Number(input.chat_id);
+      const { data: c } = await db.from("help_chats").select("*").eq("chat_id", chatId).maybeSingle();
+      if (!c) return json({ error: "Чат не подключён" }, 404);
+      if (!c.access_on) return json({ error: "Сначала включите доступ по этому чату" }, 400);
+      const call = async (method: string, payload: unknown) => {
+        const r = await fetch(`${API}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        return await r.json().catch(() => ({ ok: false }));
+      };
+
+      if (input.kind === "roll_call") {
+        const j = await call("sendMessage", {
+          chat_id: chatId,
+          ...(c.morning_thread_id ? { message_thread_id: Number(c.morning_thread_id) } : {}),
+          text: "🙋 Отметьтесь, пожалуйста\nНажмите кнопку, чтобы получить доступ к боту с графиком. Если доступ уже есть, нажать тоже можно.",
+          reply_markup: { inline_keyboard: [[{ text: "✋ Я здесь", callback_data: `roll:${Number(input.admin_tg_id) || 0}` }]] },
+        });
+        if (!j.ok) { console.error("roll_call", JSON.stringify(j)); return json({ error: "Telegram не принял сообщение" }, 502); }
+        return json({ ok: true });
+      }
+
+      const { data: people, error } = await db.from("employees").select("full_name, tg_id, tg_username").eq("is_active", true).order("full_name");
+      if (error) throw error;
+      const name = (e: any) => e.full_name + (e.tg_username ? ` (@${e.tg_username})` : "");
+      const known = (people ?? []).filter((e: any) => Number(e.tg_id) > 0);
+      const missing: string[] = [], unknown: string[] = [];
+      for (let i = 0; i < known.length; i += 10) {
+        await Promise.all(known.slice(i, i + 10).map(async (e: any) => {
+          const r = await call("getChatMember", { chat_id: chatId, user_id: Number(e.tg_id) });
+          if (r.ok) {
+            const m = r.result;
+            if (!(["creator", "administrator", "member"].includes(m.status) || (m.status === "restricted" && m.is_member))) missing.push(name(e));
+          } else if (/user not found|participant_id_invalid|member not found/i.test(r.description ?? "")) missing.push(name(e));
+          else unknown.push(name(e));
+        }));
+      }
+      const noTg = (people ?? []).filter((e: any) => !(Number(e.tg_id) > 0)).map(name);
+      return json({ ok: true, missing: missing.sort(), noTg, unknown: unknown.sort() });
     }
 
     // ---- обычная рассылка выбранным сотрудникам ----

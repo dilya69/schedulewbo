@@ -960,9 +960,9 @@ function settingsKb(c: any) {
 }
 const backRow = [{ text: "← Настройки", callback_data: "st:m" }];
 
-async function showSettings(chatId: number, messageId: number | null, c: any) {
+async function showSettings(chatId: number, messageId: number | null, c: any, extra: Record<string, unknown> = {}) {
   if (messageId) await edit(chatId, messageId, settingsText(c), settingsKb(c));
-  else await sendMessage(chatId, settingsText(c), { reply_markup: settingsKb(c) });
+  else await sendMessage(chatId, settingsText(c), { reply_markup: settingsKb(c), ...extra });
 }
 
 async function helpPeople(): Promise<any[]> {
@@ -1344,7 +1344,8 @@ async function handleGroupMessage(msg: any) {
   if (RE_SETTINGS.test(text)) {
     const emp = await getEmployee(msg.from?.id);
     if (!emp?.is_admin) return;
-    await showSettings(chatId, null, chat);
+    // в группах с темами меню открываем там же, где написали команду, а не в общей теме
+    await showSettings(chatId, null, chat, msg.is_topic_message ? { message_thread_id: msg.message_thread_id } : {});
     return;
   }
 

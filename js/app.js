@@ -113,6 +113,7 @@ const App = (() => {
       refreshIcons();
       syncTelegramPhoto();
       maybeShowBirthdayGreeting();
+      if (!state.demo) window.Quest?.init();
     } catch (e) {
       console.error(e);
       document.getElementById("bootScreen").innerHTML =

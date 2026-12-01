@@ -1,0 +1,22 @@
+.quest-gift{display:block;margin:6px auto 10px;border:0;background:none;font-size:46px;line-height:1;cursor:pointer;animation:quest-bob 1.8s ease-in-out infinite}
+@keyframes quest-bob{0%,70%,100%{transform:none}76%{transform:rotate(-10deg) scale(1.08)}84%{transform:rotate(9deg) scale(1.08)}92%{transform:rotate(-5deg)}}
+@media (prefers-reduced-motion:reduce){.quest-gift{animation:none}}
+.quest-overlay{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.quest-box{position:relative;width:100%;max-width:340px;max-height:85vh;overflow:auto;background:#fffaf2;color:#33240f;border-radius:20px;padding:22px 18px;text-align:center}
+.quest-box h3{margin:0 0 12px;font-size:19px}
+.quest-box p{line-height:1.5;margin:8px 0}
+.quest-riddle{white-space:pre-line;font-size:16px}
+.quest-x{position:absolute;top:8px;right:10px;border:0;background:none;color:#8a7658;font-size:16px;cursor:pointer}
+.quest-box input{width:100%;box-sizing:border-box;margin:10px 0 8px;padding:11px;border:1px solid #d9c7a8;border-radius:12px;font-size:16px;background:#fff;color:#33240f}
+.quest-ok{width:100%;padding:11px;margin-top:6px;border:0;border-radius:30px;background:#a81a37;color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+.quest-ok:disabled{opacity:.45}
+.quest-box small{display:block;margin-top:8px;color:#8a7658}
+.quest-msg{margin-top:8px;font-size:13px;line-height:1.5}
+.quest-words,.quest-line,.quest-pool{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+.quest-words span,.quest-line button,.quest-pool button{padding:7px 12px;border-radius:20px;border:1px solid #d9c7a8;background:#fff;color:#33240f;font-size:14px}
+.quest-line{min-height:44px;padding-bottom:10px;border-bottom:1px dashed #d9c7a8}
+.quest-phrase{font-size:18px;font-weight:700}
+.quest-panel{margin-top:14px;padding:12px;border-radius:14px;background:var(--card-bg);color:var(--text);font-size:13px;line-height:1.7}
+.quest-panel button{width:100%;margin-top:8px;padding:10px;border:0;border-radius:30px;background:#a81a37;color:#fff;font-weight:600}
+.quest-panel button:disabled{opacity:.45}
+.quest-panel small{display:block;color:var(--text-secondary)}

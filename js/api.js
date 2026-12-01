@@ -649,7 +649,16 @@ const Api = (() => {
     return !!data;
   }
 
+  // ---------- КВЕСТ ----------
+  async function questCall(fn, args) {
+    if (!client || !currentEmployee) return null;
+    const { data, error } = await client.rpc(fn, args);
+    if (error) throw error;
+    return data;
+  }
+
   return {
+    questCall,
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe,
     getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, bulkCreateFreeMonth,

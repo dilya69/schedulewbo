@@ -1,21 +1,21 @@
 /* Тема «Волшебный вечер» (xmas-eve). Фон и шапка рисуются в js/xmas-eve.js */
 body.theme-xmas-eve {
     --bg: #0b1a12;
-    --card-bg: #fbf3e4;
-    --text: #3a1d16;
-    --text-secondary: #85604b;
-    --border: #e3cda6;
-    --card-secondary: #f3e6cc;
+    --card-bg: #142a1e;
+    --text: #fff6e2;
+    --text-secondary: #cdbd98;
+    --border: #4d5a3a;
+    --card-secondary: #1c3627;
     --shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
-    --nav-bg: #fbf3e4;
-    --input-bg: #fffaf0;
-    --input-border: #d9bd8c;
-    --profile-bg: linear-gradient(135deg, #fbf3e4, #f1dfbd);
-    --accent: #8e1730;
-    --accent-contrast: #fff4dc;
-    --accent-rgb: 142, 23, 48;
-    --calendar-bg-wb: rgba(142, 68, 173, 0.10);
-    --calendar-bg-ozon: rgba(142, 23, 48, 0.09);
+    --nav-bg: #10231a;
+    --input-bg: #1c3627;
+    --input-border: #7d6c42;
+    --profile-bg: linear-gradient(135deg, #1c3627, #142a1e);
+    --accent: #f0c46a;
+    --accent-contrast: #2a1606;
+    --accent-rgb: 240, 196, 106;
+    --calendar-bg-wb: rgba(142, 68, 173, 0.15);
+    --calendar-bg-ozon: rgba(240, 196, 106, 0.10);
 }
 body.theme-xmas-eve .app-container { position: relative; isolation: isolate; background: #0b1a12; }
 .xmas-bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
@@ -35,17 +35,17 @@ body.theme-xmas-eve .month-nav,
 body.theme-xmas-eve .today-summary,
 body.theme-xmas-eve .market-switcher,
 body.theme-xmas-eve .profile-header {
-    background: rgba(251, 243, 228, .94);
+    background: rgba(20, 42, 30, .96);
     border: 1px solid #d9b56a;
     border-radius: 16px;
     box-shadow: 0 8px 22px rgba(0, 0, 0, .45);
 }
 body.theme-xmas-eve #calendarContainer { padding: 8px; }
-body.theme-xmas-eve .month-label { font-family: "Lobster", "Segoe Script", cursive; font-weight: 400; font-size: 19px; color: #8e1730; }
+body.theme-xmas-eve .month-label { font-family: "Lobster", "Segoe Script", cursive; font-weight: 400; font-size: 19px; color: #ffe9b0; }
 body.theme-xmas-eve .market-switcher { padding: 4px; }
 body.theme-xmas-eve .day-cell.today { box-shadow: 0 0 0 2px #d9a441, 0 0 12px 3px rgba(255, 190, 70, .7); }
-body.theme-xmas-eve .bottom-nav { background: #fbf3e4; border-top: 2px solid #d9b56a; }
-body.theme-xmas-eve .nav-item.active { color: #8e1730; background: rgba(142, 23, 48, .12); }
+body.theme-xmas-eve .bottom-nav { background: #10231a; border-top: 2px solid #d9b56a; }
+body.theme-xmas-eve .nav-item.active { color: #ffe9b0; background: rgba(142, 23, 48, .75); }
 
 /* заголовки разделов прямо на тёмном фоне должны читаться */
 body.theme-xmas-eve .tab-content > div[style*="var(--text)"],
@@ -90,7 +90,7 @@ body.theme-xmas-eve .days-grid { gap: 4px; }
 body.theme-xmas-eve .day-cell { position: relative; background: linear-gradient(180deg, #fffaf0, #f4e3c0); border: 1px solid #d9b56a; border-radius: 10px; color: #7a1129; font-family: Georgia, serif; font-size: 13px; font-weight: 700; box-shadow: 0 2px 4px rgba(0, 0, 0, .35); padding-bottom: 3px; }
 body.theme-xmas-eve .day-cell.empty { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%20%3E%3Cpath%20d%3D%27M12%204v16M5%208l14%208M5%2016l14-8%27%20stroke%3D%27%23f4dca6%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20opacity%3D%27.4%27/%3E%3C/svg%3E") center / 22px no-repeat; border-color: transparent; box-shadow: none; }
 /* день со сменой — подарок с лентой и бантом */
-body.theme-xmas-eve .day-cell:has(.name-chip) { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2740%27%20height%3D%2720%27%20viewBox%3D%270%200%2040%2020%27%20%3E%3Cpath%20d%3D%27M20%208C13-2%203%200%204%207s10%205%2016%201zM20%208C27-2%2037%200%2036%207s-10%205-16%201z%27%20fill%3D%27%23d3293d%27/%3E%3Cpath%20d%3D%27M20%208l-7%2010%205-1zM20%208l7%2010-5-1z%27%20fill%3D%27%23a81a37%27/%3E%3Ccircle%20cx%3D%2720%27%20cy%3D%278%27%20r%3D%273.500%27%20fill%3D%27%23ffd36a%27/%3E%3C/svg%3E") center bottom 4px / 30px 15px no-repeat, linear-gradient(90deg, transparent 43%, #d3293d 43% 57%, transparent 57%), linear-gradient(180deg, #2f8f5d, #17603c); color: #fff4dc; border-color: #ffd36a; }
+body.theme-xmas-eve .day-cell:has(.name-chip) { background: linear-gradient(180deg, #2f8f5d, #17603c); color: #fff4dc; border-color: #ffd36a; }
 body.theme-xmas-eve .day-cell .chip-row { position: relative; z-index: 1; padding: 0 2px; }
 body.theme-xmas-eve .day-cell .name-chip { border: 1px solid rgba(255, 255, 255, .85); border-radius: 6px; font-family: sans-serif; }
 body.theme-xmas-eve .day-cell.today { border: 2px solid #ffd36a; animation: xmas-today 1.6s ease-in-out infinite alternate; }
@@ -102,3 +102,19 @@ body.theme-xmas-eve .month-nav { position: relative; }
 body.theme-xmas-eve .month-label::before, body.theme-xmas-eve .month-label::after { content: ""; display: inline-block; width: 18px; height: 18px; margin: 0 8px; vertical-align: -2px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%20%3E%3Cpath%20d%3D%27M12%201L6%209h3l-5%206h4l-5%206h18l-5-6h4l-5-6h3z%27%20fill%3D%27%231f7a4d%27/%3E%3Crect%20x%3D%2710%27%20y%3D%2721%27%20width%3D%274%27%20height%3D%273%27%20fill%3D%27%236b4423%27/%3E%3Ccircle%20cx%3D%2710%27%20cy%3D%2711%27%20r%3D%271.4%27%20fill%3D%27%23ff4d5e%27/%3E%3Ccircle%20cx%3D%2714%27%20cy%3D%2716%27%20r%3D%271.4%27%20fill%3D%27%23ffd24a%27/%3E%3Ccircle%20cx%3D%279%27%20cy%3D%2718%27%20r%3D%271.4%27%20fill%3D%27%235bb8ff%27/%3E%3C/svg%3E") center / contain no-repeat; }
 body.theme-xmas-eve .nav-item svg.lucide { width: 25px; height: 25px; }
 body.theme-xmas-eve .pzv-block::before { border-radius: 12px 12px 0 0; left: 18px; right: 18px; }
+
+/* имена должны помещаться в клетку */
+body.theme-xmas-eve .pzv-block { padding-left: 3px; padding-right: 3px; box-shadow: 0 10px 24px rgba(0, 0, 0, .55); }
+body.theme-xmas-eve .days-grid { gap: 2px; }
+body.theme-xmas-eve .day-cell { border-radius: 7px; padding-left: 0; padding-right: 0; }
+body.theme-xmas-eve .day-cell .chip-row { padding: 0; }
+body.theme-xmas-eve .day-cell .name-chip { border: 0; border-radius: 4px; padding: 1px 0; letter-spacing: -.2px; text-overflow: clip; white-space: nowrap; overflow: hidden; }
+body.theme-xmas-eve .market-btn:not([class*="active-"]) { color: var(--text-secondary); }
+body.theme-xmas-eve .admin-panel { background: rgba(0, 0, 0, .3); }
+body.theme-xmas-eve .tab-content [style*="var(--text-secondary)"] { text-shadow: 0 1px 3px #000; }
+/* плашки разделов и «Итого» — бордовые */
+body.theme-xmas-eve .collapsible-header, body.theme-xmas-eve .profile-total { background: linear-gradient(135deg, #9b1a35, #6d0f26) !important; color: #fff4dc !important; border: 1px solid #d9b56a; }
+body.theme-xmas-eve .collapsible-header *, body.theme-xmas-eve .profile-total * { color: #fff4dc !important; }
+body.theme-xmas-eve .day-cell.today:has(.name-chip)::after { display: none; }
+body.theme-xmas-eve .finance-employee .right .market-tag.wb { background: #8e44ad; color: #fff; }
+body.theme-xmas-eve .finance-employee .right .market-tag.ozon { background: #007aff; color: #fff; }

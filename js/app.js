@@ -38,7 +38,7 @@ const App = (() => {
     "dark-neon":   { bg: "#1a0e15", card: "#26141f", accent: "#f472b6" },
     "ny-day":      { bg: "linear-gradient(180deg,#74c4f3,#e4f4fe)", card: "#ffffff", accent: "#d3293d" },
     "ny-night":    { bg: "linear-gradient(180deg,#060b24,#24336f)", card: "#18224b", accent: "#ff7383" },
-    "xmas-eve":    { bg: "linear-gradient(180deg,#081230,#1d422a)", card: "#fbf3e4", accent: "#a81a37" },
+    "xmas-eve":    { bg: "linear-gradient(180deg,#081230,#1d422a)", card: "#142a1e", accent: "#a81a37" },
   };
 
   const DEFAULT_THEME = "sand";
@@ -51,7 +51,7 @@ const App = (() => {
   const THEME_CHROME = {
     "ny-day":   { bg: "#dceffb", header: "#74c4f3", bottom: "#f6fbff" },
     "ny-night": { bg: "#060b1d", header: "#060b24", bottom: "#131c42" },
-    "xmas-eve": { bg: "#0b1a12", header: "#081230", bottom: "#fbf3e4" },
+    "xmas-eve": { bg: "#0b1a12", header: "#081230", bottom: "#10231a" },
   };
 
   let state = {

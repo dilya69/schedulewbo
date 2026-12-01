@@ -69,6 +69,7 @@
       bauble(g, left ? w - 14 : 14, y + 30, 11, "#ff8a8f", "#6d0b1c");
       bauble(g, w * (.2 + r() * .6), y + 20, 7, "#fff0b8", "#8a6420");
     }
+    g.fillStyle = "rgba(5,14,9,.6)"; g.fillRect(0, 0, w, h);
     lights = Array.from({ length: Math.round(w * h / 4200) }, () => ({
       x: r() * w, y: r() * h, p: r() * TAU, s: .6 + r() * 1.6, z: .7 + r() * .9
     }));
@@ -169,11 +170,11 @@
     g.globalCompositeOperation = "lighter";
     for (const l of lights) {
       const a = .3 + .7 * Math.pow((Math.sin(t * l.s + l.p) + 1) / 2, 2);
-      glow(g, l.x, l.y, l.z * 8, "255,190,90", a * .55);
-      g.fillStyle = `rgba(255,240,200,${a})`; g.beginPath(); g.arc(l.x, l.y, l.z * 1.3, 0, TAU); g.fill();
+      glow(g, l.x, l.y, l.z * 6, "255,190,90", a * .3);
+      g.fillStyle = `rgba(255,240,200,${a * .6})`; g.beginPath(); g.arc(l.x, l.y, l.z * 1.3, 0, TAU); g.fill();
     }
     g.globalCompositeOperation = "source-over";
-    snow(g, flakes, w, h, t, .5);
+    snow(g, flakes, w, h, t, .3);
   }
 
   function drawSky(t) {
@@ -199,7 +200,7 @@
       const a = .35 + .65 * Math.abs(Math.sin(t * 2 + l.p));
       glow(g, l.x, l.y, 4.5, l.c, a);
     }
-    sleigh(g, (w * .5 + t * 34) % (w + 180) - 100, h * .24 + Math.sin(t * 1.4) * 4, t);
+    sleigh(g, (w * .5 + t * 34) % (w + 180) - 100, h * .56 + Math.sin(t * 1.4) * 3, t);
     snow(g, skyFlakes, w, h, t, .85);
   }
 
@@ -232,6 +233,27 @@
     if (still) { if (size()) { drawBg(0); drawSky(0); } return; }
     raf = requestAnimationFrame(frame);
   }
+
+  // уменьшаем шрифт тех имён, которые не помещаются в клетку календаря
+  function fitNames() {
+    const on = document.body.classList.contains("theme-xmas-eve");
+    for (const chip of document.querySelectorAll(".day-cell .name-chip")) {
+      chip.style.fontSize = "";
+      if (!on || !chip.clientWidth) continue;
+      let size = parseFloat(getComputedStyle(chip).fontSize);
+      while (chip.scrollWidth > chip.clientWidth && size > 5) chip.style.fontSize = (size -= .5) + "px";
+      chip.style.textOverflow = chip.scrollWidth > chip.clientWidth ? "ellipsis" : "";
+    }
+  }
+  let fitting = 0;
+  const refit = () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(fitNames); };
+  const calendar = document.getElementById("calendarContainer");
+  if (calendar) {
+    new MutationObserver(refit).observe(calendar, { childList: true, subtree: true });
+    if (window.ResizeObserver) new ResizeObserver(refit).observe(calendar);
+  }
+  new MutationObserver(refit).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  addEventListener("resize", refit);
 
   new MutationObserver(toggle).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   addEventListener("resize", toggle);

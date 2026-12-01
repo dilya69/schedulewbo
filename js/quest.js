@@ -33,6 +33,7 @@ window.Quest = (() => {
       put(b, spot);
     }
     if (st.panel) drawPanel(st.panel);
+    if (st.tester) drawReset();
   }
 
   function drawPanel(p) {
@@ -46,6 +47,18 @@ window.Quest = (() => {
       if (!confirm("Выдать последнюю подсказку?")) return;
       await Api.questCall("quest_release");
       refresh();
+    };
+    document.getElementById("tab4")?.append(d);
+  }
+
+  function drawReset() {
+    const d = document.createElement("div");
+    d.className = "quest-panel";
+    d.innerHTML = `<b>Проверка квеста</b><button type="button">Начать заново</button>`;
+    d.querySelector("button").onclick = async () => {
+      await Api.questCall("quest_reset");
+      await refresh();
+      alert("Квест начат сначала. Коробка над календарём.");
     };
     document.getElementById("tab4")?.append(d);
   }
@@ -114,7 +127,7 @@ window.Quest = (() => {
       return;
     }
     // если дни пропущены, следующая коробка уже на месте
-    const more = st.box ? "Одна посылка вас уже ждёт. Поищите 👀" : NEXT;
+    const more = st.box && !st.tester ? "Одна посылка вас уже ждёт. Поищите 👀" : NEXT;
     modal(`<h3>✨ ${esc(r.word)}</h3><p>${more}</p>${found()}`);
   }
 

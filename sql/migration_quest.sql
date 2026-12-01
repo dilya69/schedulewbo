@@ -14,6 +14,7 @@ create table if not exists public.quest_players (
   employee_id uuid primary key references public.employees(id) on delete cascade,
   is_player boolean not null default true,
   is_organizer boolean not null default false,
+  is_tester boolean not null default false,  -- проверка: без дат, можно начать заново
   solved int not null default 0,     -- сколько шагов пройдено
   tries int not null default 0,      -- ошибки на текущем шаге
   finished boolean not null default false
@@ -45,7 +46,7 @@ begin
   if p.employee_id is null then return null; end if;
   select * into cfg from quest_settings where id = 1;
   select count(*) into total from quest_steps;
-  res := jsonb_build_object('player', p.is_player, 'organizer', p.is_organizer);
+  res := jsonb_build_object('player', p.is_player, 'organizer', p.is_organizer, 'tester', p.is_tester);
 
   if p.is_player then
     res := res || jsonb_build_object('finished', p.finished,
@@ -54,8 +55,8 @@ begin
       'assemble', p.solved >= total and not p.finished);
     if p.finished then res := res || jsonb_build_object('phrase', cfg.phrase); end if;
     select * into s from quest_steps where step = p.solved;
-    if found and now() >= s.open_at then
-      if s.needs_release and not cfg.released then
+    if found and (p.is_tester or now() >= s.open_at) then
+      if s.needs_release and not cfg.released and not p.is_tester then
         res := res || jsonb_build_object('waiting', true, 'spot', s.spot);
       else
         res := res || jsonb_build_object('box', jsonb_build_object(
@@ -89,8 +90,8 @@ begin
   if p.employee_id is null or not p.is_player then raise exception 'нет доступа'; end if;
   select * into p from quest_players where employee_id = p.employee_id for update;
   select * into s from quest_steps where step = p.solved;
-  if not found or s.step <> p_step or now() < s.open_at
-     or (s.needs_release and not (select released from quest_settings where id = 1)) then
+  if not found or s.step <> p_step or (not p.is_tester and (now() < s.open_at
+     or (s.needs_release and not (select released from quest_settings where id = 1)))) then
     return jsonb_build_object('ok', false, 'stale', true);
   end if;
   if s.answer is not null and quest_norm(s.answer) <> quest_norm(p_answer) then
@@ -123,6 +124,19 @@ begin
   update quest_settings set released = true where id = 1;
   return true;
 end $$;
+
+create or replace function public.quest_reset() returns boolean
+language plpgsql security definer set search_path = public as $$
+declare p quest_players;
+begin
+  p := quest_me();
+  if p.employee_id is null or not p.is_tester then raise exception 'нет доступа'; end if;
+  update quest_players set solved = 0, tries = 0, finished = false where employee_id = p.employee_id;
+  return true;
+end $$;
+
+revoke execute on function public.quest_reset() from public, anon;
+grant execute on function public.quest_reset() to authenticated;
 
 revoke execute on function public.quest_me(), public.quest_state(), public.quest_answer(int, text),
   public.quest_assemble(text), public.quest_release() from public, anon;

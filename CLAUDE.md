@@ -1,0 +1,80 @@
+# График ПВЗ — Telegram Mini App + бот + админка (Supabase)
+
+Внутренний инструмент для сети ПВЗ (WB / Ozon): график смен, зарплата, сотрудники, рассылки, бот в Telegram.
+Supabase project ref: `gwkurcwggttztchmhvzy`. Язык интерфейса, комментариев и коммитов: русский.
+
+## Правила работы
+
+- Отвечать коротко и по делу. Подробности только по запросу.
+- Делать на совесть: без костылей, думать наперёд, предлагать идеи.
+- Пуш в GitHub, SQL-миграции и деплой edge-функций: **сначала спросить разрешение**. Исключение: правки админки для компьютера (`admin.html`, `js/admin-*.js`) пушатся в `main` сразу.
+- Параллельно с пушем присылать изменённые файлы в чат (сессия иногда обрывается).
+- Репозиторий публичный: секреты (`BOT_TOKEN`, service role, JWT secret) в код не попадают. В `config.js` лежит только публичный anon-ключ.
+
+## Структура
+
+Плоская (README ещё упоминает `web/`, это устарело).
+
+```
+index.html            мини-приложение (график, смены, профиль, управление)
+admin.html            админка для компьютера
+training.html        обучающая игра-симулятор (доступ по таблице training_access)
+js/config.js          URL Supabase и функций, anon-ключ
+js/api.js             ВСЕ обращения к Supabase (объект Api), сюда добавлять новые запросы
+js/app.js             мини-приложение целиком (объект App, ~3400 строк)
+js/admin.js           ядро админки (Admin: S, section(), act(), modal, toast)
+js/admin-*.js         разделы админки, подключаются через Admin.section / Admin.act
+js/sheet-import.js    разбор графика из Excel (см. «Дубли»)
+js/acceptance.js      расчёт «Приёмки WB» (чистая логика без DOM и Supabase)
+js/quest.js, css/quest.css      квест для корпоратива
+js/xmas-eve.js, css/newyear.css, css/xmas-eve.css      новогодние темы
+js/training-3d.js, js/gl3d.js, css/training.css        обучающая игра
+sql/schema.sql, setup_extra.sql      база для установки с нуля
+sql/migration_*.sql   история изменений БД (уже применены, новые добавлять сюда)
+supabase/functions/   edge-функции (Deno/TypeScript)
+```
+
+## Как это работает
+
+- Вход: `Telegram.WebApp.initData` уходит в функцию `telegram-auth`, она проверяет подпись и выдаёт JWT. Дальше всё через PostgREST с этим JWT, права решает **RLS** (`auth_is_admin()`, `auth_employee_id()`, `auth_active()`).
+- Новая таблица или колонка: сразу RLS-политики, проверка через get_advisors после миграции.
+- Оплата смены считается по ПВЗ и времени начала (полная / вечерняя / промежуточная почасовая), плюс ручная сумма `shifts.custom_amount`. Параметры хранятся в `pvz` и `pvz_pay_rules`.
+- Импорт графика: `source='sheet'` помечает смены из импорта, только их импорт вправе удалять.
+- Экспорты уходят документом в Telegram через `send-file`, а не скачиванием (в WebView скачивание блокируется).
+- Квест и часть логики живут в RPC-функциях БД (`quest_*`), всё проверяет база, не клиент.
+
+## Edge-функции
+
+| В репозитории | В Supabase | Назначение |
+|---|---|---|
+| `telegram-auth` | `telegram-auth` | вход, JWT |
+| `bot-webhook` (~1900 строк) | `bot-webhook` | бот: личные команды и кнопки, группы (/help, /today, /need, /settings), обработка кнопок рассылок |
+| `send-reminders` | `send-reminders` | напоминания о сменах, cron каждые 5 минут |
+| `notify-event` | `notify-event` | уведомления о заявках |
+| `send-monthly-report` | `send-monthly-report` | CSV-отчёт админам, 28-го числа |
+| `broadcast-check` | `broadcast-check` | рассылка «сверьте смены» и обычные рассылки (вызывает админ из приложения) |
+| `sync-schedule` | **`dynamic-endpoint`** | автоимпорт графика с Яндекс Диска (cron каждые 30 минут и кнопка «Обновить сейчас») |
+| нет в репо | `send-file` | отправка файлов в Telegram (исходника в репозитории нет) |
+
+Все деплоятся с `--no-verify-jwt`. Cron-задачи (pg_cron + pg_net): `chat-tick`, `send-shift-reminders`, `sync-schedule`, `send-monthly-report`, `purge-old-shift-data`, `purge-terminated-employees`.
+
+## База (public, везде RLS)
+
+- Люди и смены: `employees`, `pvz`, `shifts`, `shift_requests`, `availability_wishes`, `wish_months`
+- Деньги: `bonuses_fines`, `employee_allowances`, `allowance_types`, `pvz_pay_rules`, `acceptance_bonuses`
+- Бот и чаты: `help_chats`, `help_requests`, `need_requests`, `broadcasts`, `broadcast_replies`, `schedule_checks`, `schedule_check_replies`, `bot_drafts`, `bot_secrets`, `notification_settings`
+- Импорт: `schedule_sync`, `schedule_sync_links`
+- Обучение и квест: `training_access`, `quest_steps`, `quest_players`, `quest_settings`
+
+## Конвенции и подводные камни
+
+- **Кэш:** в `index.html` и `admin.html` у скриптов и стилей стоит `?v=ГГГГММДДбуква`. Менял файл, поднимай версию в html, иначе Telegram отдаст старое.
+- **Дубли, которые надо менять синхронно:**
+  - расчёт зарплаты: `js/app.js` (`shiftAmount`, `bfHalf`, `allowancesFor`) и `js/admin-pay.js`
+  - парсер графика: `js/sheet-import.js`, `supabase/functions/_shared/sheet-import.js`, встроенная копия в `sync-schedule-single-file.ts`
+- Время и даты считаем в Europe/Moscow.
+- Стиль: чистый JS без сборки, модули как IIFE (`const App = (() => {...})()`), без фреймворков. Новый раздел админки: файл `js/admin-<имя>.js` + `Admin.section(...)` + `<script>` в `admin.html`.
+- Новые запросы к БД добавлять в `Api`, а не писать `client.from(...)` по месту.
+- Изменения БД: файл `sql/migration_<тема>.sql` в репо, применение через Supabase только после разрешения.
+- Деплой фронта: статика из `main` (по README GitHub Pages). Деплой функций: `supabase functions deploy <имя> --no-verify-jwt` или через MCP.
+- Ограничения в README («Известные ограничения») актуальны: нет отказа от подтверждённой смены самим сотрудником, нет проверки пересечений смен человека на разных ПВЗ.

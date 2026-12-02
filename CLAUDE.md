@@ -25,6 +25,7 @@ js/app.js             мини-приложение целиком (объект
 js/admin.js           ядро админки (Admin: S, section(), act(), modal, toast)
 js/admin-*.js         разделы админки, подключаются через Admin.section / Admin.act
 js/sheet-import.js    разбор графика из Excel (см. «Дубли»)
+js/pay.js             ЕДИНЫЕ правила оплаты смен, бонусов, тикетов (чистая логика, тесты: scripts/test-pay.js)
 js/acceptance.js      расчёт «Приёмки WB» (чистая логика без DOM и Supabase)
 js/quest.js, css/quest.css      квест для корпоратива
 js/xmas-eve.js, css/newyear.css, css/xmas-eve.css      новогодние темы
@@ -32,6 +33,7 @@ js/training-3d.js, js/gl3d.js, css/training.css        обучающая игр
 sql/schema.sql, setup_extra.sql      база для установки с нуля
 sql/migration_*.sql   история изменений БД (уже применены, новые добавлять сюда)
 supabase/functions/   edge-функции (Deno/TypeScript)
+scripts/              проверки перед коммитом (test-pay.js, check-duplicates.js)
 ```
 
 ## Как это работает
@@ -54,7 +56,9 @@ supabase/functions/   edge-функции (Deno/TypeScript)
 | `send-monthly-report` | `send-monthly-report` | CSV-отчёт админам, 28-го числа |
 | `broadcast-check` | `broadcast-check` | рассылка «сверьте смены» и обычные рассылки (вызывает админ из приложения) |
 | `sync-schedule` | **`dynamic-endpoint`** | автоимпорт графика с Яндекс Диска (cron каждые 30 минут и кнопка «Обновить сейчас») |
-| нет в репо | `send-file` | отправка файлов в Telegram (исходника в репозитории нет) |
+| `send-file` | `send-file` | отправка CSV-экспортов в Telegram документом |
+
+`dynamic-endpoint` в Supabase — обёртка в одну строку: она импортирует `sync-schedule/index.ts` с GitHub по raw-ссылке на конкретный коммит. Чтобы выкатить новую версию: пуш в `main`, затем заменить SHA в обёртке (деплой через MCP, только с разрешения).
 
 Все деплоятся с `--no-verify-jwt`. Cron-задачи (pg_cron + pg_net): `chat-tick`, `send-shift-reminders`, `sync-schedule`, `send-monthly-report`, `purge-old-shift-data`, `purge-terminated-employees`.
 
@@ -69,12 +73,15 @@ supabase/functions/   edge-функции (Deno/TypeScript)
 ## Конвенции и подводные камни
 
 - **Кэш:** в `index.html` и `admin.html` у скриптов и стилей стоит `?v=ГГГГММДДбуква`. Менял файл, поднимай версию в html, иначе Telegram отдаст старое.
-- **Дубли, которые надо менять синхронно:**
-  - расчёт зарплаты: `js/app.js` (`shiftAmount`, `bfHalf`, `allowancesFor`) и `js/admin-pay.js`
-  - парсер графика: `js/sheet-import.js`, `supabase/functions/_shared/sheet-import.js`, встроенная копия в `sync-schedule-single-file.ts`
+- **Дубли (две оставшиеся копии, проверять скриптами):**
+  - парсер графика: источник `js/sheet-import.js`, копия `supabase/functions/_shared/sheet-import.js` (CLI не пускает импорт за пределы папки функций). Правишь источник, копируешь поверх, запускаешь `node scripts/check-duplicates.js`
+  - тарифы оплаты: источник `js/pay.js`, копия в `send-monthly-report/index.ts` (отчёт 28-го). `node scripts/test-pay.js` сверяет тарифы и падает, если копия разошлась
+- Перед коммитом: `node scripts/test-pay.js && node scripts/check-duplicates.js`.
+- Тарифы `FIXED_PAY` сейчас зашиты в код, а таблица `pvz_pay_rules` в БД пустая и нигде не используется: кандидат на переезд тарифов в базу.
 - Время и даты считаем в Europe/Moscow.
 - Стиль: чистый JS без сборки, модули как IIFE (`const App = (() => {...})()`), без фреймворков. Новый раздел админки: файл `js/admin-<имя>.js` + `Admin.section(...)` + `<script>` в `admin.html`.
 - Новые запросы к БД добавлять в `Api`, а не писать `client.from(...)` по месту.
 - Изменения БД: файл `sql/migration_<тема>.sql` в репо, применение через Supabase только после разрешения.
 - Деплой фронта: статика из `main` (по README GitHub Pages). Деплой функций: `supabase functions deploy <имя> --no-verify-jwt` или через MCP.
+- Таблица `schedule_sync` (одна ссылка) устарела, актуальна `schedule_sync_links` (до 6 ссылок, миграция `sql/migration_schedule_sync_links.sql`).
 - Ограничения в README («Известные ограничения») актуальны: нет отказа от подтверждённой смены самим сотрудником, нет проверки пересечений смен человека на разных ПВЗ.

@@ -5,20 +5,23 @@ Project ref: `gwkurcwggttztchmhvzy` (уже подставлен во все SQL
 ## Структура
 
 ```
-pvz-app/
-  sql/
-    schema.sql            — базовые таблицы + RLS (для НОВОЙ установки)
-    setup_extra.sql        — все функции/триггеры/cron поверх schema.sql (для НОВОЙ установки)
-    migration_*.sql        — история отдельных шагов (уже применены, для справки)
-  supabase/functions/
-    telegram-auth/          — вход через Telegram, выдача JWT
-    bot-webhook/             — обрабатывает /start в боте
-    send-reminders/          — напоминания о сменах (cron, каждые 5 мин)
-    send-file/                — доставка CSV-экспортов в Telegram (обход блокировки скачивания)
-    notify-event/              — уведомления о новых/решённых заявках
-    send-monthly-report/        — автоотчёт админам за 3 дня до очистки
-  web/
-    index.html, css/styles.css, js/config.js, js/api.js, js/app.js
+index.html, admin.html, training.html   страницы (мини-приложение, админка для компьютера, обучение)
+js/                css/                  код и стили (config.js, api.js, app.js, pay.js, admin-*.js ...)
+sql/
+  schema.sql            — базовые таблицы + RLS (для НОВОЙ установки)
+  setup_extra.sql       — функции/триггеры/cron поверх schema.sql (для НОВОЙ установки)
+  migration_*.sql       — история отдельных шагов (на проде уже применены, для справки)
+supabase/functions/
+  telegram-auth/        — вход через Telegram, выдача JWT
+  bot-webhook/          — бот: команды, кнопки, группы
+  send-reminders/       — напоминания о сменах (cron, каждые 5 мин)
+  send-file/            — доставка CSV-экспортов в Telegram (обход блокировки скачивания)
+  notify-event/         — уведомления о новых/решённых заявках
+  send-monthly-report/  — автоотчёт админам за 3 дня до очистки
+  broadcast-check/      — рассылки и сверка смен
+  sync-schedule/        — автоимпорт графика (в Supabase называется dynamic-endpoint)
+  _shared/              — общий код функций (парсер графика)
+scripts/                — проверки: test-pay.js, check-duplicates.js
 ```
 
 ## Установка с нуля (если разворачиваешь на новом проекте Supabase)
@@ -29,7 +32,7 @@ pvz-app/
 4. Supabase CLI: `supabase link --project-ref <ваш-ref>`, затем секреты:
    ```
    supabase secrets set BOT_TOKEN=<токен_бота>
-   supabase secrets set WEBAPP_URL=<ссылка на web/, например GitHub Pages>
+   supabase secrets set WEBAPP_URL=<ссылка на сайт, например GitHub Pages>
    supabase secrets set APP_JWT_SECRET=<JWT Secret из Project Settings → JWT Keys>
    ```
 5. Задеплоить все функции:
@@ -45,15 +48,15 @@ pvz-app/
    ```
    https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<ref>.functions.supabase.co/bot-webhook
    ```
-7. Заполнить `web/js/config.js` реальными `SUPABASE_URL`, `SUPABASE_ANON_KEY` (Publishable key), `AUTH_FUNCTION_URL`, `SEND_FILE_FUNCTION_URL`.
-8. Выложить папку `web/` на GitHub Pages (или другой статический хостинг).
+7. Заполнить `js/config.js` реальными `SUPABASE_URL`, `SUPABASE_ANON_KEY` (Publishable key), `AUTH_FUNCTION_URL`, `SEND_FILE_FUNCTION_URL`.
+8. Выложить репозиторий на GitHub Pages (или другой статический хостинг).
 9. Открыть бота, нажать /start → «Открыть график» — создастся ваша запись в `employees` (`is_active=false`). В Table Editor вручную поставить себе `is_active=true` и `is_admin=true`.
 
 Если проект уже развёрнут (как у тебя сейчас) — все эти шаги уже сделаны, `setup_extra.sql` можно не запускать (там дубли `migration_*.sql`, которые ты применял по шагам, — тоже смысла перезапускать нет).
 
 ## Как это работает
 
-- Сотрудник открывает бота → кнопка открывает `web/index.html` внутри Telegram.
+- Сотрудник открывает бота → кнопка открывает `index.html` внутри Telegram.
 - Фронтенд шлёт `Telegram.WebApp.initData` в `telegram-auth`, та проверяет подпись, находит/создаёт сотрудника, выдаёт JWT.
 - Все данные — через Supabase (PostgREST) с этим JWT, Row Level Security сама решает, что можно смотреть/менять обычному сотруднику, а что только админу.
 - Оплата смены считается **не по сотруднику, а по ПВЗ + времени начала**: полная смена / вечерняя / промежуточная почасовая — плюс можно вручную задать точную сумму на конкретную смену.

@@ -1,37 +1,12 @@
 // ============================================================
 // АДМИНКА: раздел «Зарплата».
-// Правила расчёта те же, что в мини-приложении (js/app.js: shiftAmount, bfHalf, allowancesFor).
-// Если меняются тарифы — менять в обоих местах.
+// Правила расчёта — в js/pay.js (общие с мини-приложением), здесь только данные и отображение.
 // ============================================================
 (() => {
   const A = Admin;
   const { S, esc, fullName, tint, toast, pad2 } = A;
 
-  // ---- тарифы ----
-  const RATE_EARLY = 250, RATE_LATE = 200, RATE_LATE_FROM = 17 * 60;
-  const TRAINEE_FULL = 2700, TRAINEE_HOURLY = 200;
-  const RE_TRAINEE = /стаж[её]р/i;
-  const FIXED_PAY_FROM = "2026-11-01";
-  const FIXED_PAY = { "Тургенева WB|9-15": 1600, "Тургенева WB|15-22": 1600,
-    "Некрасовский WB|9-17": 2200, "Некрасовский WB|17-21": 800, "Некрасовский WB|15-21": 1500, "Некрасовский WB|9-15": 1500,
-    "Серебрянка WB|9-17": 2200, "Серебрянка WB|17-21": 800, "Серебрянка WB|15-21": 1500, "Серебрянка WB|9-15": 1500,
-    "Ярославский 4 WB|9-17": 2200, "Ярославский 4 WB|17-21": 800, "Ярославский 4 WB|15-21": 1500, "Ярославский 4 WB|9-15": 1500,
-    "Тургенева Ozon|10-17": 2000,  "Тургенева Ozon|10-16": 1800,
-    "Тургенева Ozon|10-15": 1400,
-    "Тургенева Ozon|15-22": 1600,  "Тургенева Ozon|16-22": 1200,
-    "Некрасовский Ozon|10-17": 2000,  "Некрасовский Ozon|10-16": 1800,
-    "Некрасовский Ozon|10-15": 1400,
-    "Некрасовский Ozon|15-22": 1600,  "Некрасовский Ozon|16-22": 1200,
-    "Ярославский 4 Ozon|10-17": 2000,  "Ярославский 4 Ozon|10-16": 1800,
-    "Ярославский 4 Ozon|10-15": 1400,
-    "Ярославский 4 Ozon|15-22": 1600,  "Ярославский 4 Ozon|16-22": 1200,
-    "Ярославский 1 Ozon|10-17": 1000,
-    "Ярославский 1 Ozon|17-22": 1000,
-    "Ярославский 1 Ozon|10-15": 800,
-    "Ярославский 1 Ozon|15-22": 1200, "Ярославский 1 Ozon|16-22": 1200 };
-  const TICKET_HALF_PAY = 5000;
   const isBoss = (e) => ["иван", "светлана"].includes(String(e?.full_name || "").trim().toLowerCase());
-  const toM = (t) => { const [h, m] = String(t || "0:0").slice(0, 5).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
 
   const P = { period: "full", round: false, open: null, bf: [], allow: [], acc: [], key: "", loading: false };
   try { P.round = localStorage.getItem("roundPay") === "1"; } catch (e) { /* */ }
@@ -44,60 +19,17 @@
   const rub = (n) => `${fmt(n)} ₽`;
   const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + rub(Math.abs(n));
 
-  function addMonthsYmd(ymd, n) {
-    const [y, m, d] = String(ymd).split("-").map(Number);
-    const total = (m - 1) + n;
-    const ny = y + Math.floor(total / 12), nm = (total % 12) + 1;
-    return `${ny}-${pad2(nm)}-${pad2(Math.min(d, new Date(ny, nm, 0).getDate()))}`;
-  }
-  function isTraineeOn(empId, dateStr) {
-    if (!empId || !dateStr) return false;
-    const e = S.employees.find((x) => x.id === empId);
-    if (!e || !RE_TRAINEE.test(e.position || "")) return false;
-    let from = e.trainee_from;
-    if (!from) from = S.shifts.filter((s) => s.employee_id === empId).map((s) => s.shift_date).sort()[0];
-    if (!from) return false;
-    return dateStr >= from && dateStr < addMonthsYmd(from, 1);
-  }
-  function shiftAmount(shift, pvz) {
-    if (shift.custom_amount !== undefined && shift.custom_amount !== null && shift.custom_amount !== "") return Number(shift.custom_amount);
-    if (!pvz) return 0;
-    const trainee = isTraineeOn(shift.employee_id, shift.shift_date);
-    const s0 = toM(shift.start_time);
-    const rate = trainee ? TRAINEE_HOURLY : (s0 < RATE_LATE_FROM ? RATE_EARLY : RATE_LATE);
-    if (shift.duration_minutes) return (shift.duration_minutes / 60) * rate;
-    const e0 = toM(shift.end_time);
-    if (e0 <= s0) return 0;
-    // Фиксированные суммы по пунктам и часам (FIXED_PAY, с 01.11.2026) (не для стажёров)
-    const fixed = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
-    if (!trainee && fixed && shift.shift_date >= FIXED_PAY_FROM) return fixed;
-
-    const isFull = s0 === toM(pvz.default_start_time || "09:00") && e0 === toM(pvz.default_end_time || "21:00");
-    if (isFull) {
-      const full = Number(pvz.full_shift_pay || 0);
-      return trainee ? Math.min(TRAINEE_FULL, full) : full;
-    }
-    return ((e0 - s0) / 60) * rate;
-  }
-
-  const inPeriod = (dateStr, period) => {
-    if (!period || period === "full") return true;
-    const day = Number(String(dateStr).slice(8, 10));
-    return period === "first" ? day <= 15 : day >= 16;
+  // Правила расчёта — в js/pay.js (общие с мини-приложением); здесь привязка к данным админки.
+  const payCtx = {
+    employee: (id) => S.employees.find((x) => x.id === id),
+    firstShiftDate: (id) => S.shifts.filter((s) => s.employee_id === id).map((s) => s.shift_date).sort()[0],
   };
-  // половина месяца для бонуса/штрафа — по дню добавления (московское время)
-  function bfHalf(b) {
-    const [py, pm] = String(b.period_month).slice(0, 10).split("-").map(Number);
-    const created = b.created_at ? new Date(b.created_at) : null;
-    if (!created || isNaN(created)) return "first";
-    const [cy, cm, cd] = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(created).split("-").map(Number);
-    if (cy === py && cm === pm) return cd <= 15 ? "first" : "second";
-    return cy * 12 + cm > py * 12 + pm ? "second" : "first";
-  }
-  const bfIn = (b, period) => !period || period === "full" || bfHalf(b) === period;
+  const shiftAmount = (shift, pvz) => Pay.shiftAmount(shift, pvz, payCtx);
+
+  const inPeriod = Pay.inPeriod;
+  const bfIn = Pay.bfInPeriod;
   const allowFor = (empId, period) => P.allow.filter((a) => a.employee_id === empId).map((a) => {
-    const half = a.amount !== null && a.amount !== undefined && a.amount !== "" ? Number(a.amount) : TICKET_HALF_PAY;
-    return { ...a, amount: half * (!period || period === "full" ? 2 : 1) };
+    return { ...a, amount: Pay.allowanceAmount(a, period) };
   });
   const accFor = (empId, period) => (typeof Acceptance === "undefined" ? 0 : Acceptance.sumFor(P.acc, empId, period));
 
@@ -160,7 +92,7 @@
     const body = rows.map((r) => {
       const open = P.open === r.e.id;
       const tags = r.markets.map((m) => `<span class="mtag ${m}">${m === "wb" ? "WB" : "Ozon"}</span>`).join("");
-      return `<tr class="er ${open ? "open" : ""}" data-act="pay-open:${r.e.id}"><td><span class="chev2">›</span><b>${esc(fullName(r.e))}</b>${r.e.position && RE_TRAINEE.test(r.e.position) ? ' <span class="mtag tr">стажёр</span>' : ""}</td>
+      return `<tr class="er ${open ? "open" : ""}" data-act="pay-open:${r.e.id}"><td><span class="chev2">›</span><b>${esc(fullName(r.e))}</b>${r.e.position && Pay.isTraineePosition(r.e.position) ? ' <span class="mtag tr">стажёр</span>' : ""}</td>
         <td>${tags}</td><td class="num">${r.shifts.length}</td>${cell(r.base)}${cell(r.tickets, "pos")}
         <td class="num ${r.acc > 0 ? "pos" : r.acc < 0 ? "neg" : ""}">${r.acc ? signed(r.acc) : '<span class="dash">—</span>'}</td>${cell(r.bonus, "pos")}
         <td class="num ${r.fine ? "neg" : ""}">${r.fine ? "−" + rub(r.fine) : '<span class="dash">—</span>'}</td><td class="num tot">${rub(r.total)}</td></tr>${open ? detail(r) : ""}`;

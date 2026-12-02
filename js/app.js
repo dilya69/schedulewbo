@@ -351,113 +351,20 @@ const App = (() => {
     return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
   }
 
-  // ---- ТАРИФЫ ----
-  // Полная смена (от открытия до закрытия ПВЗ) = фиксированная сумма ПВЗ (pvz.full_shift_pay).
-  // Любая другая смена = часы × ставка: 250 ₽/ч, если началась до 17:00, и 200 ₽/ч, если с 17:00. Ставки одни на все ПВЗ.
-  // Стажёр (слово «стажер» в должности) в течение месяца со дня первой смены: полная смена 2700 ₽
-  // (но не больше суммы самого ПВЗ), остальные смены по 200 ₽/ч.
-  const RATE_EARLY = 250, RATE_LATE = 200, RATE_LATE_FROM = 17 * 60;
-  const TRAINEE_FULL = 2700, TRAINEE_HOURLY = 200;
-  const RE_TRAINEE = /стаж[её]р/i;
-  const FIXED_PAY_FROM = "2026-11-01";
-  const FIXED_PAY = { "Тургенева WB|9-15": 1600, "Тургенева WB|15-22": 1600,
-    "Некрасовский WB|9-17": 2200, "Некрасовский WB|17-21": 800, "Некрасовский WB|15-21": 1500, "Некрасовский WB|9-15": 1500,
-    "Серебрянка WB|9-17": 2200, "Серебрянка WB|17-21": 800, "Серебрянка WB|15-21": 1500, "Серебрянка WB|9-15": 1500,
-    "Ярославский 4 WB|9-17": 2200, "Ярославский 4 WB|17-21": 800, "Ярославский 4 WB|15-21": 1500, "Ярославский 4 WB|9-15": 1500,
-    "Тургенева Ozon|10-17": 2000,  "Тургенева Ozon|10-16": 1800,
-    "Тургенева Ozon|10-15": 1400,
-    "Тургенева Ozon|15-22": 1600,  "Тургенева Ozon|16-22": 1200,
-    "Некрасовский Ozon|10-17": 2000,  "Некрасовский Ozon|10-16": 1800,
-    "Некрасовский Ozon|10-15": 1400,
-    "Некрасовский Ozon|15-22": 1600,  "Некрасовский Ozon|16-22": 1200,
-    "Ярославский 4 Ozon|10-17": 2000,  "Ярославский 4 Ozon|10-16": 1800,
-    "Ярославский 4 Ozon|10-15": 1400,
-    "Ярославский 4 Ozon|15-22": 1600,  "Ярославский 4 Ozon|16-22": 1200,
-    "Ярославский 1 Ozon|10-17": 1000,
-    "Ярославский 1 Ozon|17-22": 1000,
-    "Ярославский 1 Ozon|10-15": 800,
-    "Ярославский 1 Ozon|15-22": 1200, "Ярославский 1 Ozon|16-22": 1200 };
-
-  function addMonthsYmd(ymd, n) {
-    const [y, m, d] = String(ymd).split("-").map(Number);
-    const total = (m - 1) + n;
-    const ny = y + Math.floor(total / 12), nm = (total % 12) + 1;
-    const last = new Date(ny, nm, 0).getDate();
-    return `${ny}-${String(nm).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
-  }
-
-  // Действует ли у сотрудника стажировка на эту дату: месяц со дня первой смены (trainee_from в базе;
-  // пока он не записан — берём самую раннюю смену из загруженных).
-  function isTraineeOn(empId, dateStr) {
-    if (!empId || !dateStr) return false;
-    const e = state.employees.find((x) => x.id === empId);
-    if (!e || !RE_TRAINEE.test(e.position || "")) return false;
-    let from = e.trainee_from;
-    if (!from) from = state.shifts.filter((s) => s.employee_id === empId).map((s) => s.shift_date).sort()[0];
-    if (!from) return false;
-    return dateStr >= from && dateStr < addMonthsYmd(from, 1);
-  }
-
-  function shiftAmount(shift, pvz) {
-    if (shift.custom_amount !== undefined && shift.custom_amount !== null && shift.custom_amount !== "") {
-      return Number(shift.custom_amount);
-    }
-    if (!pvz) return 0;
-
-    const toM = (t) => { const [h, m] = String(t || "0:0").slice(0, 5).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
-    const trainee = isTraineeOn(shift.employee_id, shift.shift_date);
-    const s0 = toM(shift.start_time);
-    const rate = trainee ? TRAINEE_HOURLY : (s0 < RATE_LATE_FROM ? RATE_EARLY : RATE_LATE);
-
-    // смена «на N часов» без точного времени: часы × ставка
-    if (shift.duration_minutes) return (shift.duration_minutes / 60) * rate;
-
-    const e0 = toM(shift.end_time);
-    if (e0 <= s0) return 0;
-
-    // Фиксированные суммы по пунктам и часам (FIXED_PAY, с 01.11.2026) (не для стажёров)
-    const fixed = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
-    if (!trainee && fixed && shift.shift_date >= FIXED_PAY_FROM) return fixed;
-
-    const isFull = s0 === toM(pvz.default_start_time || "09:00") && e0 === toM(pvz.default_end_time || "21:00");
-    if (isFull) {
-      const full = Number(pvz.full_shift_pay || 0);
-      return trainee ? Math.min(TRAINEE_FULL, full) : full;
-    }
-    return ((e0 - s0) / 60) * rate;
-  }
-
-  function inPayPeriod(dateStr, period) {
-    if (!period || period === "full") return true;
-    const day = Number(String(dateStr).slice(8, 10));
-    if (period === "first") return day <= 15;
-    if (period === "second") return day >= 16;
-    return true;
-  }
-
-  // К какой половине месяца относится бонус/штраф — по дню, когда он добавлен (московское время):
-  // 1–15 → «first», 16 и дальше → «second». Если добавлен уже после конца своего месяца — это вторая половина,
-  // если до его начала — первая.
-  function bfHalf(b) {
-    const [py, pm] = String(b.period_month).slice(0, 10).split("-").map(Number);
-    const created = b.created_at ? new Date(b.created_at) : null;
-    if (!created || isNaN(created)) return "first";
-    const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(created); // ГГГГ-ММ-ДД
-    const [cy, cm, cd] = iso.split("-").map(Number);
-    if (cy === py && cm === pm) return cd <= 15 ? "first" : "second";
-    return cy * 12 + cm > py * 12 + pm ? "second" : "first";
-  }
-
-  function bfInPeriod(b, period) {
-    if (!period || period === "full") return true;
-    return bfHalf(b) === period;
-  }
+  // ---- ТАРИФЫ И ПЕРИОДЫ ----
+  // Правила расчёта живут в js/pay.js (общие с админкой). Здесь только привязка к данным приложения.
+  const payCtx = {
+    employee: (id) => state.employees.find((x) => x.id === id),
+    firstShiftDate: (id) => state.shifts.filter((s) => s.employee_id === id).map((s) => s.shift_date).sort()[0],
+  };
+  const shiftAmount = (shift, pvz) => Pay.shiftAmount(shift, pvz, payCtx);
+  const inPayPeriod = Pay.inPeriod;
+  const bfInPeriod = Pay.bfInPeriod;
 
   // Надбавки сотрудника за период: сумма задана за каждую половину месяца; за «весь месяц» — две половины
   // ---------- НАДБАВКИ (тикеты) ----------
   // Только «Тикеты»: 5 000 ₽ за каждые 2 недели (1–15 и 16–конец), «Весь месяц» = две половины. Можно вписать свою сумму за половину.
   const WD_SHORT = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-  const TICKET_HALF_PAY = 5000;
   // Деньги: считаются точно, показываются с округлением до сотых (49,205 → 49,21); кнопка «Округлить» у админа округляет всё до рубля
   const moneyVal = (n) => (state.roundPay ? Math.round(Number(n)) : Math.sign(Number(n)) * Math.round(Number((Math.abs(Number(n)) * 100).toFixed(6))) / 100);
   const fmtNum = (n) => {
@@ -481,8 +388,7 @@ const App = (() => {
   // надбавки сотрудника за период: { ...строка, kind, amount (посчитано) }
   function allowancesFor(empId, period) {
     return state.allowances.filter((a) => a.employee_id === empId).map((a) => {
-      const half = a.amount !== null && a.amount !== undefined && a.amount !== "" ? Number(a.amount) : TICKET_HALF_PAY;
-      return { ...a, kind: "Тикеты", amount: half * (!period || period === "full" ? 2 : 1) };
+      return { ...a, kind: "Тикеты", amount: Pay.allowanceAmount(a, period) };
     });
   }
 
@@ -1703,7 +1609,7 @@ const App = (() => {
     }
 
     activeContainer.innerHTML = active.map((e) => `
-      <div class="employee-card collapsible${pinIndex(e) >= 0 ? " pinned" : ""}" onclick="App.toggleEmpCard(this, event)" data-name="${escapeHtml((e.full_name + " " + (e.real_name || "")).toLowerCase())}" data-tgusername="${escapeHtml((e.tg_username || "").toLowerCase())}" data-tr="${RE_TRAINEE.test(e.position || "") ? 1 : 0}" data-pvz="${[...new Set((state.shifts || []).filter((s) => s.employee_id === e.id).map((s) => s.pvz_id))].join(",")}">
+      <div class="employee-card collapsible${pinIndex(e) >= 0 ? " pinned" : ""}" onclick="App.toggleEmpCard(this, event)" data-name="${escapeHtml((e.full_name + " " + (e.real_name || "")).toLowerCase())}" data-tgusername="${escapeHtml((e.tg_username || "").toLowerCase())}" data-tr="${Pay.isTraineePosition(e.position) ? 1 : 0}" data-pvz="${[...new Set((state.shifts || []).filter((s) => s.employee_id === e.id).map((s) => s.pvz_id))].join(",")}">
         <div class="avatar" style="background:${colorForName(e.full_name)}; box-shadow:0 0 0 2px ${e.avatar_frame || DEFAULT_FRAME_COLOR};">${avatarInnerHtml(e, e.avatar_emoji || e.full_name[0] || "?")}</div>
         <div class="info">
           <div class="name">${escapeHtml(fullName(e))}${state.employee.is_admin && safeUser(e.tg_username) ? ` <span class="tg-handle" style="font-weight:400; font-size:12px; color:var(--text-secondary, #8e8e93);">@${safeUser(e.tg_username)}</span>` : ""}</div>

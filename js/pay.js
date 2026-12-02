@@ -1,0 +1,128 @@
+// ============================================================
+// PAY — единые правила расчёта оплаты. Чистая логика без DOM и Supabase:
+// используется и мини-приложением (app.js), и админкой (admin-pay.js), и проверяется в Node (scripts/test-pay.js).
+//
+// ТАРИФЫ
+// Полная смена (от открытия до закрытия ПВЗ) = фиксированная сумма ПВЗ (pvz.full_shift_pay).
+// Любая другая смена = часы × ставка: 250 ₽/ч, если началась до 17:00, и 200 ₽/ч, если с 17:00.
+// С 01.11.2026 для типовых промежутков действуют фиксированные суммы (FIXED_PAY, ключ «ПВЗ|начало-конец»).
+// Стажёр (слово «стажёр» в должности) в течение месяца со дня первой смены: полная смена 2700 ₽
+// (но не больше суммы самого ПВЗ), остальные смены по 200 ₽/ч, фиксированные суммы не действуют.
+//
+// КОНТЕКСТ (ctx) — откуда брать данные о сотруднике, чтобы модуль не зависел от состояния приложения:
+//   ctx.employee(empId)       → { position, trainee_from } или undefined
+//   ctx.firstShiftDate(empId) → «ГГГГ-ММ-ДД» самой ранней смены (нужна, пока trainee_from не записан в базе)
+// ============================================================
+const Pay = (() => {
+  const RATE_EARLY = 250, RATE_LATE = 200, RATE_LATE_FROM = 17 * 60;
+  const TRAINEE_FULL = 2700, TRAINEE_HOURLY = 200;
+  const RE_TRAINEE = /стаж[её]р/i;
+  const FIXED_PAY_FROM = "2026-11-01";
+  const FIXED_PAY = { "Тургенева WB|9-15": 1600, "Тургенева WB|15-22": 1600,
+    "Некрасовский WB|9-17": 2200, "Некрасовский WB|17-21": 800, "Некрасовский WB|15-21": 1500, "Некрасовский WB|9-15": 1500,
+    "Серебрянка WB|9-17": 2200, "Серебрянка WB|17-21": 800, "Серебрянка WB|15-21": 1500, "Серебрянка WB|9-15": 1500,
+    "Ярославский 4 WB|9-17": 2200, "Ярославский 4 WB|17-21": 800, "Ярославский 4 WB|15-21": 1500, "Ярославский 4 WB|9-15": 1500,
+    "Тургенева Ozon|10-17": 2000,  "Тургенева Ozon|10-16": 1800,
+    "Тургенева Ozon|10-15": 1400,
+    "Тургенева Ozon|15-22": 1600,  "Тургенева Ozon|16-22": 1200,
+    "Некрасовский Ozon|10-17": 2000,  "Некрасовский Ozon|10-16": 1800,
+    "Некрасовский Ozon|10-15": 1400,
+    "Некрасовский Ozon|15-22": 1600,  "Некрасовский Ozon|16-22": 1200,
+    "Ярославский 4 Ozon|10-17": 2000,  "Ярославский 4 Ozon|10-16": 1800,
+    "Ярославский 4 Ozon|10-15": 1400,
+    "Ярославский 4 Ozon|15-22": 1600,  "Ярославский 4 Ozon|16-22": 1200,
+    "Ярославский 1 Ozon|10-17": 1000,
+    "Ярославский 1 Ozon|17-22": 1000,
+    "Ярославский 1 Ozon|10-15": 800,
+    "Ярославский 1 Ozon|15-22": 1200, "Ярославский 1 Ozon|16-22": 1200 };
+
+  // Тикеты: 5 000 ₽ за каждую половину месяца (1–15 и 16–конец), «весь месяц» = две половины
+  const TICKET_HALF_PAY = 5000;
+
+  const toMin = (t) => { const [h, m] = String(t || "0:0").slice(0, 5).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+
+  function addMonthsYmd(ymd, n) {
+    const [y, m, d] = String(ymd).split("-").map(Number);
+    const total = (m - 1) + n;
+    const ny = y + Math.floor(total / 12), nm = (total % 12) + 1;
+    const last = new Date(ny, nm, 0).getDate();
+    return `${ny}-${String(nm).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+  }
+
+  const isTraineePosition = (position) => RE_TRAINEE.test(position || "");
+
+  // Действует ли у сотрудника стажировка на эту дату: месяц со дня первой смены (trainee_from в базе;
+  // пока он не записан — берём самую раннюю смену).
+  function isTraineeOn(empId, dateStr, ctx) {
+    if (!empId || !dateStr) return false;
+    const e = ctx.employee(empId);
+    if (!e || !isTraineePosition(e.position)) return false;
+    const from = e.trainee_from || ctx.firstShiftDate(empId);
+    if (!from) return false;
+    return dateStr >= from && dateStr < addMonthsYmd(from, 1);
+  }
+
+  function shiftAmount(shift, pvz, ctx) {
+    if (shift.custom_amount !== undefined && shift.custom_amount !== null && shift.custom_amount !== "") {
+      return Number(shift.custom_amount);
+    }
+    if (!pvz) return 0;
+
+    const trainee = isTraineeOn(shift.employee_id, shift.shift_date, ctx);
+    const s0 = toMin(shift.start_time);
+    const rate = trainee ? TRAINEE_HOURLY : (s0 < RATE_LATE_FROM ? RATE_EARLY : RATE_LATE);
+
+    // смена «на N часов» без точного времени: часы × ставка
+    if (shift.duration_minutes) return (shift.duration_minutes / 60) * rate;
+
+    const e0 = toMin(shift.end_time);
+    if (e0 <= s0) return 0;
+
+    const fixed = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
+    if (!trainee && fixed && shift.shift_date >= FIXED_PAY_FROM) return fixed;
+
+    const isFull = s0 === toMin(pvz.default_start_time || "09:00") && e0 === toMin(pvz.default_end_time || "21:00");
+    if (isFull) {
+      const full = Number(pvz.full_shift_pay || 0);
+      return trainee ? Math.min(TRAINEE_FULL, full) : full;
+    }
+    return ((e0 - s0) / 60) * rate;
+  }
+
+  // Период расчёта: «full» (весь месяц), «first» (1–15), «second» (16–конец)
+  function inPeriod(dateStr, period) {
+    if (!period || period === "full") return true;
+    const day = Number(String(dateStr).slice(8, 10));
+    if (period === "first") return day <= 15;
+    if (period === "second") return day >= 16;
+    return true;
+  }
+
+  // К какой половине месяца относится бонус/штраф — по дню, когда он добавлен (московское время):
+  // 1–15 → «first», 16 и дальше → «second». Если добавлен уже после конца своего месяца — это вторая половина,
+  // если до его начала — первая.
+  function bfHalf(b) {
+    const [py, pm] = String(b.period_month).slice(0, 10).split("-").map(Number);
+    const created = b.created_at ? new Date(b.created_at) : null;
+    if (!created || isNaN(created)) return "first";
+    const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(created); // ГГГГ-ММ-ДД
+    const [cy, cm, cd] = iso.split("-").map(Number);
+    if (cy === py && cm === pm) return cd <= 15 ? "first" : "second";
+    return cy * 12 + cm > py * 12 + pm ? "second" : "first";
+  }
+
+  function bfInPeriod(b, period) {
+    if (!period || period === "full") return true;
+    return bfHalf(b) === period;
+  }
+
+  // Сумма надбавки (тикетов) за период: задана за половину месяца, за «весь месяц» — две половины
+  function allowanceAmount(a, period) {
+    const half = a.amount !== null && a.amount !== undefined && a.amount !== "" ? Number(a.amount) : TICKET_HALF_PAY;
+    return half * (!period || period === "full" ? 2 : 1);
+  }
+
+  return { shiftAmount, isTraineeOn, isTraineePosition, inPeriod, bfHalf, bfInPeriod, allowanceAmount, TICKET_HALF_PAY, FIXED_PAY, FIXED_PAY_FROM };
+})();
+
+if (typeof module !== "undefined") module.exports = Pay;

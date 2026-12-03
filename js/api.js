@@ -178,6 +178,26 @@ const Api = (() => {
     if (error) throw error;
   }
 
+  // ---------- Фиксированные суммы за смены по промежуткам (pvz_pay_rules, правила читает js/pay.js) ----------
+  async function getPayRules() {
+    const { data, error } = await client.from("pvz_pay_rules").select("*").eq("rate_type", "fixed")
+      .order("start_time").order("end_time").order("valid_from");
+    if (error) throw error;
+    return data;
+  }
+  async function addPayRule(rule) {
+    const { error } = await client.from("pvz_pay_rules").insert({ ...rule, rate_type: "fixed" });
+    if (error) throw error;
+  }
+  async function updatePayRule(id, fields) {
+    const { error } = await client.from("pvz_pay_rules").update(fields).eq("id", id);
+    if (error) throw error;
+  }
+  async function deletePayRule(id) {
+    const { error } = await client.from("pvz_pay_rules").delete().eq("id", id);
+    if (error) throw error;
+  }
+
   // массово создаёт свободные смены на весь месяц для всех ПВЗ,
   // но только для тех дней/ПВЗ, где ещё вообще нет ни одной смены
   async function bulkCreateFreeMonth(year, month) {
@@ -661,7 +681,7 @@ const Api = (() => {
     questCall,
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe,
-    getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, bulkCreateFreeMonth,
+    getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, bulkCreateFreeMonth,
     getShiftsForMonth, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,

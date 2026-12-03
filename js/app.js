@@ -128,6 +128,8 @@ const App = (() => {
   async function reloadAll() {
     if (state.demo) return;
     state.pvz = await Api.getPvzList();
+    try { state.payRules = await Api.getPayRules(); }
+    catch (e) { console.warn("Фикс. суммы не загрузились, считаю по встроенной таблице:", e); state.payRules = null; }
     await reloadShifts();
     state.employees = await Api.getEmployees();
     state.bonusesFines = state.employee.is_admin ? await Api.getBonusesFines(state.year, state.month) : [];
@@ -356,6 +358,7 @@ const App = (() => {
   const payCtx = {
     employee: (id) => state.employees.find((x) => x.id === id),
     firstShiftDate: (id) => state.shifts.filter((s) => s.employee_id === id).map((s) => s.shift_date).sort()[0],
+    fixedRules: (pvzId) => (state.payRules ? state.payRules.filter((r) => r.pvz_id === pvzId) : null),
   };
   const shiftAmount = (shift, pvz) => Pay.shiftAmount(shift, pvz, payCtx);
   const inPayPeriod = Pay.inPeriod;

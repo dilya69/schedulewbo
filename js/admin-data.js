@@ -227,11 +227,11 @@
           <div><span class="mut">Часы работы</span><b>${hhmm(p.default_start_time, "09:00")}–${hhmm(p.default_end_time, "21:00")}</b></div>
           ${p.marketplace === "wb" ? `<div><span class="mut">ID в WB</span><b>${esc(p.wb_id || "—")}</b></div>` : ""}</div>
         <div class="sw">${PALETTE.map((x) => `<button data-c="${p.id}|${x}" data-tip="Выбрать цвет" class="${x.toLowerCase() === String(p.color).toLowerCase() ? "on" : ""}" style="background:${x}" aria-label="Цвет"></button>`).join("")}</div>
-        <div class="pvbtn"><button class="btn" data-act="pvz-rate:${p.id}">Тариф</button><button class="btn no" data-act="pvz-del:${p.id}">Удалить</button></div></div>`;
+        <div class="pvbtn"><button class="btn" data-act="pvz-rate:${p.id}">Тариф</button><button class="btn" data-act="pvz-fixed:${p.id}" data-tip="Фиксированные суммы за смены по промежуткам">Фикс. суммы</button><button class="btn no" data-act="pvz-del:${p.id}">Удалить</button></div></div>`;
     };
     const group = (net, title) => { const l = S.pvz.filter((p) => p.marketplace === net); return l.length ? `<h3 style="margin:18px 0 10px">${title}</h3>${l.map(card).join("")}` : ""; };
     return `<div class="head"><h1>Управление ПВЗ</h1><div class="ag"><button class="p" data-act="pvz-add">+ Добавить ПВЗ</button></div></div>${group("wb", "Wildberries")}${group("ozon", "Ozon")}
-      <div class="mut" style="margin-top:12px">Любая смена, кроме полной: часы × 250 ₽ (началась до 17:00) или × 200 ₽ (с 17:00). Стажёры: полная смена 2 700 ₽ (не больше суммы ПВЗ), остальное по 200 ₽/ч.</div>`;
+      <div class="mut" style="margin-top:12px">Смена с точным промежутком из «Фикс. сумм» оплачивается этой суммой. Любая другая, кроме полной: часы × 250 ₽ (началась до 17:00) или × 200 ₽ (с 17:00). Стажёры: полная смена 2 700 ₽ (не больше суммы ПВЗ), остальное по 200 ₽/ч.</div>`;
   }
   A.section("pvz", { view: pvzView, enter: async () => { S.pvz = await Api.getPvzList(); } });
   A.act("pvz-add", () => {
@@ -264,6 +264,58 @@
       }
       try { await Api.updatePvz(p.id, fields); S.pvz = await Api.getPvzList(); A.render(); toast("✅ Тариф обновлён"); }
       catch (e) { toast("🚫 " + (e.message || e)); return false; }
+    });
+  });
+  // ---- фиксированные суммы за промежутки (таблица pvz_pay_rules, читает js/pay.js) ----
+  const dateOnly = (d) => String(d || "").slice(0, 10);
+  const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d));
+  A.act("pvz-fixed", async (id) => {
+    const p = S.pvz.find((x) => x.id === id);
+    if (!p) return;
+    try { S.payRules = await Api.getPayRules(); } catch (e) { toast("🚫 Не загрузились фиксированные суммы: " + (e.message || e)); return; }
+    const rules = S.payRules.filter((r) => r.pvz_id === id);
+    const now = new Date(), monthStart = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-01`;
+    const row = (r) => `<tr data-rid="${r.id}" data-amount="${Number(r.amount)}" data-from="${dateOnly(r.valid_from)}">
+        <td><b>${hhmm(r.start_time)}–${hhmm(r.end_time)}</b></td>
+        <td><input type="number" min="0" step="50" data-f="amount" value="${Number(r.amount)}" style="width:96px"></td>
+        <td><input type="date" data-f="from" value="${dateOnly(r.valid_from)}"></td>
+        <td><label><input type="checkbox" data-f="del"> удалить</label></td></tr>`;
+    A.modal(`Фикс. суммы: ${p.name}`, `
+      <div class="mut" style="margin-bottom:8px">Смена ровно с «начала» до «конца» оплачивается этой суммой (кроме стажёров). Правило действует для смен с даты «с».
+        Новая сумма только для будущих смен: добавь такой же промежуток с новой датой, старую запись не трогай. Изменение суммы в существующей строке пересчитает и прошлые смены.</div>
+      <table style="width:100%;border-collapse:collapse"><thead><tr class="mut"><td>Промежуток</td><td>Сумма, ₽</td><td>Действует с</td><td></td></tr></thead>
+        <tbody>${rules.map(row).join("") || '<tr><td colspan="4" class="mut">Правил нет</td></tr>'}</tbody></table>
+      <h4 style="margin:14px 0 6px">Добавить правило</h4>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input type="time" id="fr_s"> — <input type="time" id="fr_e">
+        <input type="number" id="fr_a" min="0" step="50" placeholder="Сумма, ₽" style="width:110px">
+        <input type="date" id="fr_v" value="${monthStart}"></div>`, async () => {
+      const ops = [];
+      for (const tr of document.querySelectorAll("#modal tr[data-rid]")) {
+        const rid = tr.dataset.rid, q = (f) => tr.querySelector(`[data-f="${f}"]`);
+        if (q("del").checked) { ops.push(() => Api.deletePayRule(rid)); continue; }
+        const amount = Number(q("amount").value), from = q("from").value;
+        if (!(amount >= 0) || q("amount").value === "") { toast("Укажи сумму (0 или больше)"); return false; }
+        if (!validDate(from)) { toast("Укажи дату «с»"); return false; }
+        if (amount !== Number(tr.dataset.amount) || from !== tr.dataset.from) ops.push(() => Api.updatePayRule(rid, { amount, valid_from: from }));
+      }
+      const s = $v("fr_s"), e = $v("fr_e"), a = $v("fr_a"), v = $v("fr_v");
+      if (s || e || a !== "") {
+        if (!s || !e || s >= e) { toast("У нового правила конец должен быть позже начала"); return false; }
+        if (a === "" || !(Number(a) >= 0)) { toast("Укажи сумму нового правила"); return false; }
+        if (!validDate(v)) { toast("Укажи дату «с» нового правила"); return false; }
+        const h = (x) => String(Number(x.slice(0, 2))) + (x.slice(3, 5) === "00" ? "" : ":" + x.slice(3, 5));
+        ops.push(() => Api.addPayRule({ pvz_id: id, start_time: s, end_time: e, amount: Number(a), label: `${h(s)}–${h(e)}`, valid_from: v }));
+      }
+      if (!ops.length) return; // ничего не менялось
+      try { for (const op of ops) await op(); }
+      catch (err) {
+        S.payRules = await Api.getPayRules().catch(() => S.payRules);
+        toast(/duplicate|unique/i.test(err.message || "") ? "🚫 Такое правило (промежуток и дата) уже есть" : "🚫 " + (err.message || err));
+        return false;
+      }
+      S.payRules = await Api.getPayRules();
+      A.render(); toast("✅ Фиксированные суммы сохранены");
     });
   });
   A.act("pvz-del", async (id) => {

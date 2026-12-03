@@ -75,7 +75,25 @@ function isTraineeOn(shift: any, firstShiftByEmp: Map<string, string>): boolean 
   return shift.shift_date >= from && shift.shift_date < addMonthsYmd(from, 1);
 }
 
-function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>): number {
+// Фиксированные суммы по промежуткам: правила из БД (pvz_pay_rules, правит админ в админке).
+// Логика та же, что в js/pay.js (fixedAmount). rules = null, если не удалось загрузить: тогда запасной FIXED_PAY.
+function fixedAmount(shift: any, pvz: any, s0: number, e0: number, rules: any[] | null): number | null {
+  if (!rules) {
+    const v = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
+    return v && shift.shift_date >= FIXED_PAY_FROM ? v : null;
+  }
+  let best: any = null;
+  for (const r of rules) {
+    if (r.rate_type && r.rate_type !== "fixed") continue;
+    if (toMin(r.start_time) !== s0 || toMin(r.end_time) !== e0) continue;
+    const from = String(r.valid_from || "").slice(0, 10);
+    if (from && shift.shift_date < from) continue;
+    if (!best || from > String(best.valid_from || "").slice(0, 10)) best = r;
+  }
+  return best ? Number(best.amount) : null;
+}
+
+function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>, rulesByPvz: Map<string, any[]> | null): number {
   if (shift.custom_amount !== null && shift.custom_amount !== undefined) return Number(shift.custom_amount);
   if (!pvz) return 0;
 
@@ -88,9 +106,11 @@ function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>)
   const e0 = toMin(shift.end_time);
   if (e0 <= s0) return 0;
 
-  // Фиксированные суммы по пунктам и часам (FIXED_PAY, с 01.11.2026) (не для стажёров)
-  const fixed = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
-  if (!trainee && fixed && shift.shift_date >= FIXED_PAY_FROM) return fixed;
+  // Фиксированные суммы по промежуткам (не для стажёров)
+  if (!trainee) {
+    const fixed = fixedAmount(shift, pvz, s0, e0, rulesByPvz ? (rulesByPvz.get(pvz.id) ?? []) : null);
+    if (fixed !== null) return fixed;
+  }
 
   const isFull = s0 === toMin(pvz.default_start_time ?? "09:00") && e0 === toMin(pvz.default_end_time ?? "21:00");
   if (isFull) {
@@ -137,12 +157,21 @@ Deno.serve(async (req) => {
     const lastDay = new Date(year, month + 1, 0).getDate();
     const to = `${year}-${String(month + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
 
-    const [{ data: shifts }, { data: bf }, { data: pvzList }, { data: admins }] = await Promise.all([
+    const [{ data: shifts }, { data: bf }, { data: pvzList }, { data: admins }, { data: payRules, error: payRulesErr }] = await Promise.all([
       supabase.from("shifts").select("*, employees:employee_id(full_name, position, trainee_from)").gte("shift_date", from).lte("shift_date", to),
       supabase.from("bonuses_fines").select("*, employees:employee_id(full_name)").eq("period_month", from),
       supabase.from("pvz").select("*"),
       supabase.from("employees").select("tg_id").eq("is_admin", true).eq("is_active", true),
+      supabase.from("pvz_pay_rules").select("pvz_id, start_time, end_time, amount, rate_type, valid_from").eq("rate_type", "fixed"),
     ]);
+
+    // правила не загрузились — считаем по встроенной таблице, но не молчим в логах
+    let rulesByPvz: Map<string, any[]> | null = null;
+    if (payRulesErr || !payRules) console.error("pvz_pay_rules не загрузились, считаю по запасному FIXED_PAY:", payRulesErr);
+    else {
+      rulesByPvz = new Map();
+      for (const r of payRules) { const l = rulesByPvz.get(r.pvz_id) ?? []; l.push(r); rulesByPvz.set(r.pvz_id, l); }
+    }
 
     if (!admins || admins.length === 0) {
       return new Response(JSON.stringify({ ok: true, sent: 0, reason: "no admins" }), { headers: { "Content-Type": "application/json" } });
@@ -161,7 +190,7 @@ Deno.serve(async (req) => {
     let csv = csvRow(["Дата", "ПВЗ", "Сотрудник", "Начало", "Конец", "Статус", "Сумма"]);
     (shifts ?? []).sort((a: any, b: any) => a.shift_date.localeCompare(b.shift_date)).forEach((s: any) => {
       const pvz = pvzById.get(s.pvz_id);
-      const amount = s.employee_id ? Math.round(shiftAmount(s, pvz, firstShiftByEmp)) : "";
+      const amount = s.employee_id ? Math.round(shiftAmount(s, pvz, firstShiftByEmp, rulesByPvz)) : "";
       csv += csvRow([s.shift_date, pvz?.name ?? "", s.employees?.full_name ?? "", String(s.start_time).slice(0,5), String(s.end_time).slice(0,5), s.status, amount]);
     });
     csv += "\r\n" + csvRow(["Бонусы/Штрафы"]);

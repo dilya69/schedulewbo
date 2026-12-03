@@ -23,6 +23,7 @@
   const payCtx = {
     employee: (id) => S.employees.find((x) => x.id === id),
     firstShiftDate: (id) => S.shifts.filter((s) => s.employee_id === id).map((s) => s.shift_date).sort()[0],
+    fixedRules: (pvzId) => (S.payRules ? S.payRules.filter((r) => r.pvz_id === pvzId) : null),
   };
   const shiftAmount = (shift, pvz) => Pay.shiftAmount(shift, pvz, payCtx);
 

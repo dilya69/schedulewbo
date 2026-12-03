@@ -111,8 +111,13 @@ const Admin = (() => {
     S.todayKey = monthKey(t);
   }
   async function loadRequests() { S.requests = await Api.getPendingRequests(); }
+  async function loadPayRules() {
+    try { S.payRules = await Api.getPayRules(); }
+    catch (e) { console.warn("Фикс. суммы не загрузились, считаю по встроенной таблице:", e); S.payRules = null; }
+  }
   async function loadAll() {
     S.pvz = await Api.getPvzList();
+    await loadPayRules();
     if (!S.pvz.find((p) => p.id === S.pvzId)) S.pvzId = S.pvz[0]?.id || null;
     S.employees = await Api.getEmployees();
     await Promise.all([loadShifts(), loadRequests()]);

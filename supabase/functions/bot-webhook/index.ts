@@ -694,9 +694,19 @@ const OZON_WORDS = ["ozon", "озон"];
 const normText = (s: string) => s.toLowerCase().replace(/ё/g, "е");
 const wordsOf = (s: string) => normText(s).split(/[^а-яa-z0-9]+/).filter(Boolean);
 
+// Разговорные названия: слово из чата → как пункт называется в базе
+const PVZ_ALIASES: [RegExp, string][] = [
+  [/^некр$/, "некрасовский"],
+  [/^тург/, "тургенева"],
+  [/^ярик/, "ярославский"],
+];
+const pvzWords = (text: string) =>
+  wordsOf(normText(text).replace(/(ярик|ярослав[а-я]*)(?=\d)/g, "$1 ")) // «ярик4» → «ярик 4»
+    .map((w) => PVZ_ALIASES.find(([re]) => re.test(w))?.[1] ?? w);
+
 // Ищет ПВЗ по названию в тексте: «Тургенева», «ярославка 1 озон». Пустой результат — не нашли.
 function matchPvz(text: string, pvzList: any[]): any[] {
-  const words = wordsOf(text);
+  const words = pvzWords(text);
   if (!words.length) return [];
   const wantWb = words.some((w) => WB_WORDS.includes(w) || w.startsWith("вайлд"));
   const wantOzon = words.some((w) => OZON_WORDS.includes(w) || w.startsWith("озон"));
@@ -733,6 +743,12 @@ function scopeTargets(people: any[], pvzIds: string[] | null): any[] {
 
 // ---------- /help ----------
 
+// Всё, что нужно, чтобы опубликовать запрос помощи сразу или после ответа «какой пункт»
+type HelpDraft = {
+  chatId: number; threadId: number | null; sourceId: number; replaceable: boolean;
+  senderId: string; senderTgId: number; senderName: string; note: string; photo: string | null;
+};
+
 function renderHelp(r: any): string {
   let t = r.body;
   const w = r.watchers ?? [];
@@ -763,21 +779,80 @@ async function editHelp(r: any) {
 }
 
 async function handleHelp(msg: any, chat: any, arg: string | undefined) {
-  const chatId: number = msg.chat.id;
   const sender = await getEmployee(msg.from?.id);
   if (!sender) return; // только сотрудники
 
-  const people = await db(
-    "employees?select=id,full_name,tg_id,tg_username,help_pvz_ids&camera_access=eq.true&is_active=eq.true&tg_id=gt.0&order=full_name.asc",
-  );
-  let targets = people.filter((e: any) => e.tg_id !== msg.from?.id);
-
-  // ПВЗ: сначала по названию в тексте, иначе по сегодняшней смене отправителя
   const note = (arg ?? "").trim().slice(0, 300);
+  const photo: string | undefined = msg.photo?.length ? msg.photo[msg.photo.length - 1].file_id : undefined;
+  const req: HelpDraft = {
+    chatId: msg.chat.id,
+    threadId: msg.is_topic_message ? msg.message_thread_id : null,
+    sourceId: msg.message_id,
+    // исходное сообщение можно заменить своим, только если в нём нет ничего, кроме текста или фото
+    replaceable: !!photo || (!!msg.text && !msg.photo && !msg.video && !msg.document && !msg.animation),
+    senderId: sender.id,
+    senderTgId: msg.from.id,
+    senderName: sender.full_name ?? "—",
+    note,
+    photo: photo ?? null,
+  };
+
+  // ПВЗ: сначала по названию в тексте, иначе по сегодняшней смене отправителя, иначе спрашиваем
   const pvzList = await loadPvz();
   let pvzIds: string[] = matchPvz(note, pvzList).map((p: any) => p.id);
   if (!pvzIds.length) pvzIds = await pvzOfEmployeeToday(sender.id);
-  targets = scopeTargets(targets, pvzIds);
+  if (!pvzIds.length) return await askPvz(req, msg.message_id, false);
+  await publishHelp(req, pvzIds, pvzList);
+}
+
+// Спрашиваем пункт ответом на сообщение; сам запрос ждёт в help_pending
+async function askPvz(req: HelpDraft, replyTo: number, again: boolean) {
+  const sent = await tgJson("sendMessage", {
+    chat_id: req.chatId,
+    text: again ? "Не нашла такой пункт, уточните пункт" : "Уточните пункт",
+    parse_mode: "HTML",
+    reply_markup: { force_reply: true, selective: true, input_field_placeholder: "Уточните пункт" },
+    reply_parameters: { message_id: replyTo, allow_sending_without_reply: true },
+  });
+  if (!sent?.result?.message_id) return;
+  const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  await dbReq("DELETE", `help_pending?created_at=lt.${dayAgo}`);
+  await dbReq("POST", "help_pending", { chat_id: req.chatId, ask_message_id: sent.result.message_id, request: req });
+}
+
+// Ответ на вопрос «Уточните пункт». Ответить может любой сотрудник: пункт иногда подсказывают коллеги.
+async function handlePvzAnswer(msg: any, text: string) {
+  const chatId: number = msg.chat.id;
+  const filter = `help_pending?chat_id=eq.${chatId}&ask_message_id=eq.${msg.reply_to_message.message_id}`;
+  const [pending] = await db(`${filter}&select=request`);
+  if (!pending || !(await getEmployee(msg.from?.id))) return;
+  const chat = await getChat(chatId);
+  if (!chat?.help_on) return;
+
+  const pvzList = await loadPvz();
+  const everyone = /^(все|всех|не знаю)[.!]?$/.test(normText(text).trim());
+  const pvzIds: string[] = everyone ? [] : matchPvz(text, pvzList).map((p: any) => p.id);
+  // забираем запрос удалением: при двух ответах сразу опубликует только один
+  const [claimed] = await dbReq("DELETE", filter);
+  if (!claimed) return;
+  const req: HelpDraft = claimed.request;
+  if (!everyone && !pvzIds.length) return await askPvz(req, msg.message_id, true);
+
+  await publishHelp(req, pvzIds, pvzList);
+  if (await botCanDelete(chatId)) {
+    for (const id of [msg.reply_to_message.message_id, msg.message_id]) {
+      await tgJson("deleteMessage", { chat_id: chatId, message_id: id });
+    }
+  }
+}
+
+// Публикует запрос помощи. Пустой pvzIds — зовём всех с доступом к камерам.
+async function publishHelp(req: HelpDraft, pvzIds: string[], pvzList: any[]) {
+  const { chatId, note } = req;
+  const people = await db(
+    "employees?select=id,full_name,tg_id,tg_username,help_pvz_ids&camera_access=eq.true&is_active=eq.true&tg_id=gt.0&order=full_name.asc",
+  );
+  const targets = scopeTargets(people.filter((e: any) => e.tg_id !== req.senderTgId), pvzIds);
   if (!targets.length) return;
 
   const mentions = targets.map((e: any) => {
@@ -790,53 +865,50 @@ async function handleHelp(msg: any, chat: any, arg: string | undefined) {
   const names = pvzIds.map((id) => pvzList.find((p: any) => p.id === id)?.name).filter(Boolean);
   const pvzLine = names.length && names.length <= 3 ? `\n🏬 ${esc(names.join(", "))}` : "";
   const head = note ? `🆘 <b>Помогите пожалуйста найти</b> ${esc(note)}` : "🆘 <b>Нужна помощь</b>";
-  const body = `${head}${pvzLine}\n\n${mentions}\n\n<i>просит: ${esc(sender.full_name ?? "—")}</i>`;
+  const body = `${head}${pvzLine}\n\n${mentions}\n\n<i>просит: ${esc(req.senderName)}</i>`;
+  const photo = req.photo;
 
-  const photo: string | undefined = msg.photo?.length ? msg.photo[msg.photo.length - 1].file_id : undefined;
-  const onlyPhotoOrText = !!photo || (!!msg.text && !msg.photo && !msg.video && !msg.document && !msg.animation);
-
-  const [req] = await dbReq("POST", "help_requests", {
+  const [row] = await dbReq("POST", "help_requests", {
     chat_id: chatId,
     is_photo: !!photo,
     body,
     mentions,
     pvz_ids: pvzIds.length ? pvzIds : null,
-    sender_id: sender.id,
+    sender_id: req.senderId,
   });
-  const reply_markup = helpKb(req.id);
+  const reply_markup = helpKb(row.id);
+  const thread = req.threadId ? { message_thread_id: req.threadId } : {};
   const finish = async (sent: any) => {
-    if (sent?.result?.message_id) await dbReq("PATCH", `help_requests?id=eq.${req.id}`, { message_id: sent.result.message_id });
+    if (sent?.result?.message_id) await dbReq("PATCH", `help_requests?id=eq.${row.id}`, { message_id: sent.result.message_id });
+  };
+  const textMsg = {
+    chat_id: chatId,
+    text: body,
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    reply_markup,
+    ...thread,
   };
 
   // заменяем сообщение: удаляем исходное и публикуем новое (с тем же фото)
-  if (onlyPhotoOrText && await botCanDelete(chatId)) {
+  if (req.replaceable && await botCanDelete(chatId)) {
     const sent = photo
-      ? await tgJson("sendPhoto", { chat_id: chatId, photo, caption: body, parse_mode: "HTML", reply_markup })
-      : await tgJson("sendMessage", {
-        chat_id: chatId,
-        text: body,
-        parse_mode: "HTML",
-        link_preview_options: { is_disabled: true },
-        reply_markup,
-      });
+      ? await tgJson("sendPhoto", { chat_id: chatId, photo, caption: body, parse_mode: "HTML", reply_markup, ...thread })
+      : await tgJson("sendMessage", textMsg);
     if (sent?.ok) {
       await finish(sent);
-      await tgJson("deleteMessage", { chat_id: chatId, message_id: msg.message_id });
+      await tgJson("deleteMessage", { chat_id: chatId, message_id: req.sourceId });
       return;
     }
   }
 
   // запасной вариант: ответ на исходное сообщение
   const sent = await tgJson("sendMessage", {
-    chat_id: chatId,
-    text: body,
-    parse_mode: "HTML",
-    link_preview_options: { is_disabled: true },
-    reply_markup,
-    reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
+    ...textMsg,
+    reply_parameters: { message_id: req.sourceId, allow_sending_without_reply: true },
   });
   await finish(sent);
-  if (photo) await dbReq("PATCH", `help_requests?id=eq.${req.id}`, { is_photo: false });
+  if (photo) await dbReq("PATCH", `help_requests?id=eq.${row.id}`, { is_photo: false });
 }
 
 // ---------- /today ----------
@@ -1303,7 +1375,11 @@ async function ensureMemberUpdates() {
 async function handleGroupMessage(msg: any) {
   const chatId: number = msg.chat.id;
   const text: string = (msg.text ?? msg.caption ?? "").trim();
-  if (!text.startsWith("/")) return; // в группах молчим на всё, кроме команд
+  // в группах молчим на всё, кроме команд и ответов боту на «Уточните пункт»
+  if (!text.startsWith("/")) {
+    if (text && msg.reply_to_message?.from?.is_bot) await handlePvzAnswer(msg, text);
+    return;
+  }
 
   // Админ подключает этот чат (настройки при повторном вызове не сбрасываются)
   if (RE_HELP_HERE.test(text)) {

@@ -1744,3 +1744,10 @@ body .modal-overlay .modal-box.emp-box { background: transparent; background-ima
 button.sat-body { font: inherit; color: #1c1c1e; cursor: pointer; border-style: solid; border-width: 1px; line-height: normal; }
 button.sat-body:disabled { cursor: default; opacity: 1; }
 button.sat-body:not(:disabled) { box-shadow: 0 0 14px rgba(255, 209, 102, .65); }
+
+/* подсветка смены, открытой из карточки сотрудника */
+.spot-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; background: #ffd166; color: #1c1c1e; font-size: 12.5px; line-height: 1.4; flex-shrink: 0; }
+.spot-bar button { flex-shrink: 0; width: 28px; height: 28px; border: none; border-radius: 50%; background: rgba(0,0,0,.1); color: #1c1c1e; cursor: pointer; }
+.day-cell.spot { border: 2px solid #ffb300; box-shadow: 0 0 0 3px #ffd166; animation: spot-pulse 1.2s ease-in-out infinite; position: relative; z-index: 2; }
+@keyframes spot-pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 209, 102, .35); } }
+@media (prefers-reduced-motion: reduce) { .day-cell.spot { animation: none; } }

@@ -469,6 +469,7 @@ const App = (() => {
 
   // ---------------- ВКЛАДКИ ----------------
   function switchTab(tabId) {
+    clearSpot();
     document.querySelectorAll(".tab-content").forEach((c) => c.classList.remove("active"));
     document.getElementById(tabId)?.classList.add("active");
     document.querySelectorAll("#bottomNav .nav-item").forEach((n) => n.classList.remove("active"));
@@ -512,9 +513,10 @@ const App = (() => {
 
   // ---------------- МЕСЯЦ / РЫНОК ----------------
   async function changeMonth(delta) {
-    state.month += delta;
-    if (state.month > 11) { state.month = 0; state.year++; }
-    if (state.month < 0) { state.month = 11; state.year--; }
+    clearSpot();
+    const target = new Date(state.year, state.month + delta, 1);
+    state.year = target.getFullYear();
+    state.month = target.getMonth();
     const req = (changeMonth._n = (changeMonth._n || 0) + 1);
     updateMonthLabel();
 
@@ -559,6 +561,7 @@ const App = (() => {
   }
 
   function switchMarket(market) {
+    clearSpot();
     state.market = market;
     document.querySelectorAll(".market-btn").forEach((btn) => {
       btn.className = "market-btn";
@@ -568,6 +571,43 @@ const App = (() => {
   }
 
   // ---------------- КАЛЕНДАРЬ ----------------
+  // «Показать смену»: открываем нужный месяц и площадку, подсвечиваем день и пишем сверху, чья это смена.
+  // Подсветка держится, пока не нажали крестик, не ушли с календаря или не перелистнули месяц / площадку.
+  async function showInCalendar(shift, emp) {
+    const pvz = state.pvz.find((p) => p.id === shift.pvz_id);
+    const [y, m] = shift.shift_date.split("-").map(Number);
+    closeModal();
+    switchTab("tab1");
+    const delta = (y - state.year) * 12 + (m - 1 - state.month);
+    if (delta) await changeMonth(delta);
+    if (state.year !== y || state.month !== m - 1) return; // пока грузили, перелистнули дальше
+    if (pvz) switchMarket(pvz.marketplace);
+    state.spot = {
+      date: shift.shift_date, pvzId: shift.pvz_id,
+      text: `<b>${escapeHtml(fullName(emp))}</b>: ${dayLabel(shift.shift_date)}<br>${escapeHtml(pvz?.name || "—")} · ${shiftTimeLabel(shift)}`,
+    };
+    applySpot(true);
+  }
+
+  function applySpot(scroll) {
+    const bar = document.getElementById("spotBar");
+    if (!bar) return;
+    document.querySelectorAll("#calendarContainer .day-cell.spot").forEach((c) => c.classList.remove("spot"));
+    const spot = state.spot;
+    bar.style.display = spot ? "" : "none";
+    if (!spot) return;
+    document.getElementById("spotText").innerHTML = spot.text;
+    const cell = document.querySelector(`#calendarContainer .day-cell[data-pvz="${spot.pvzId}"][data-date="${spot.date}"]`);
+    cell?.classList.add("spot");
+    if (scroll) cell?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  function clearSpot() {
+    if (!state.spot) return;
+    state.spot = null;
+    applySpot();
+  }
+
   function shiftsForPvzAndDay(pvzId, day) {
     const dStr = dateStrFor(state.year, state.month, day);
     return state.shifts
@@ -778,7 +818,7 @@ const App = (() => {
         const cellClick = state.isAdminView
           ? `App.openDayShiftsModal('${pvz.id}', ${d})`
           : `App.openDayViewModal('${pvz.id}', ${d})`;
-        html += `<div class="day-cell ${isToday ? "today" : ""}" onclick="${cellClick}"><span>${d}</span>`;
+        html += `<div class="day-cell ${isToday ? "today" : ""}" data-pvz="${pvz.id}" data-date="${dateStrFor(state.year, state.month, d)}" onclick="${cellClick}"><span>${d}</span>`;
 
         if (dayShifts.length > 0) {
           html += `<div class="chip-row">`;
@@ -833,6 +873,7 @@ const App = (() => {
     html += `</div>`;
     container.innerHTML = html;
     refreshIcons();
+    applySpot();
     fitChipNames();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitChipNames);
   }
@@ -2005,7 +2046,7 @@ const App = (() => {
   // ---------------- КАРТОЧКА СОТРУДНИКА ----------------
   // Открывается по нажатию на человека: размытое фото, орбита (смены, часы, следующая смена), свайп на календарь.
   // Деньги и админские кнопки — только в админском режиме.
-  let card = null; // { id, miniDay, month: { year, month, shifts }, next }
+  let card = null; // { id, miniDay, next }
 
   function goToEmployee(id) {
     switchTab("tab3");
@@ -2056,7 +2097,7 @@ const App = (() => {
       </div>` : "";
 
     openModal("", "", null); // сбрасывает прошлую карточку
-    card = { id, miniDay: null, month: { year: state.year, month: state.month, shifts: state.shifts }, next: null };
+    card = { id, miniDay: null, next: null };
     const box = document.getElementById("modalBox");
     box.classList.add("emp-box");
     box.innerHTML = `
@@ -2106,26 +2147,14 @@ const App = (() => {
     const admin = state.employee.is_admin && state.isAdminView;
     renderMiniCalendar({
       prefix: "ecMini", employeeId: card.id, selected: card.miniDay, showMoney: admin,
-      onPick: "App.pickCardDay", requests: [], ...card.month,
+      onPick: "App.pickCardDay", requests: [],
     });
   }
 
-  // Нажали «след. смена»: переходим на календарь карточки и выделяем этот день (если он в другом месяце — грузим тот месяц)
-  async function showCardNext() {
-    const mine = card;
-    const date = mine?.next?.shift_date;
-    if (!date) return;
-    const [y, m] = date.split("-").map(Number);
-    if (mine.month.year !== y || mine.month.month !== m - 1) {
-      let shifts;
-      try { shifts = await Api.getShiftsForMonth(y, m - 1); }
-      catch (e) { toast("🚫 " + e.message); return; }
-      if (card !== mine) return;
-      mine.month = { year: y, month: m - 1, shifts };
-    }
-    mine.miniDay = date;
-    renderCardCalendar();
-    slideTo(document.getElementById("ecSlides"), 1);
+  // Нажали «след. смена»: показываем этот день в общем календаре
+  function showCardNext() {
+    const e = state.employees.find((x) => x.id === card?.id);
+    if (e && card.next) showInCalendar(card.next, e);
   }
 
   function pickCardDay(date) {
@@ -2153,30 +2182,30 @@ const App = (() => {
   };
 
   // Мини-календарь (второй слайд карточек профиля и сотрудника): весь открытый месяц, тап по дню — подробности.
-  function renderMiniCalendar({ prefix, employeeId, selected, showMoney, onPick, requests, year = state.year, month = state.month, shifts = state.shifts }) {
+  function renderMiniCalendar({ prefix, employeeId, selected, showMoney, onPick, requests }) {
     const grid = document.getElementById(`${prefix}Cal`);
     if (!grid) return;
-    const days = new Date(year, month + 1, 0).getDate();
-    const offset = (new Date(year, month, 1).getDay() + 6) % 7;
+    const days = new Date(state.year, state.month + 1, 0).getDate();
+    const offset = (new Date(state.year, state.month, 1).getDay() + 6) % 7;
     const now = new Date();
     const todayStr = dateStrFor(now.getFullYear(), now.getMonth(), now.getDate());
-    const mine = new Set(shifts.filter((s) => s.employee_id === employeeId).map((s) => s.shift_date));
+    const mine = new Set(state.shifts.filter((s) => s.employee_id === employeeId).map((s) => s.shift_date));
     const waiting = new Set(requests.map((r) => r.shifts.shift_date));
 
     let html = WD_SHORT.map((w) => `<div class="wd">${w}</div>`).join("") + "<div></div>".repeat(offset);
     for (let d = 1; d <= days; d++) {
-      const date = dateStrFor(year, month, d);
+      const date = dateStrFor(state.year, state.month, d);
       const kind = mine.has(date) ? "work" : waiting.has(date) ? "wait" : "";
       const cls = ["mini-day", kind, date === todayStr ? "today" : "", date === selected ? "selected" : ""].filter(Boolean).join(" ");
       html += `<button type="button" class="${cls}" ${kind ? `onclick="${onPick}('${date}')"` : "disabled"}>${d}</button>`;
     }
     grid.innerHTML = html;
-    document.getElementById(`${prefix}Title`).textContent = `${MONTHS[month]} ${year}`;
+    document.getElementById(`${prefix}Title`).textContent = `${MONTHS[state.month]} ${state.year}`;
 
     const line = (pvzName, time, tail) => `<div><b>${escapeHtml(pvzName || "—")}</b> · ${time}${tail ? ` · ${tail}` : ""}</div>`;
     let info = mine.size || waiting.size ? "Нажмите на отмеченный день" : "В этом месяце смен пока нет";
     if (selected && (mine.has(selected) || waiting.has(selected))) {
-      const done = shifts.filter((s) => s.employee_id === employeeId && s.shift_date === selected).map((s) => {
+      const done = state.shifts.filter((s) => s.employee_id === employeeId && s.shift_date === selected).map((s) => {
         const pvz = state.pvz.find((p) => p.id === s.pvz_id);
         return line(pvz?.name, shiftTimeLabel(s), showMoney ? fmtRub(shiftAmount(s, pvz)) : "");
       });
@@ -3606,7 +3635,7 @@ const App = (() => {
     openShiftRequestsModal, approveRequest, rejectRequest, rejectAllRequests,
     _filterEmpPicker, _selectEmp,
     filterEmployees, setEmpFilter, openAddEmployeeModal, openEditEmployeeModal, callEmployee, openDeleteEmployeeModal, hardDeleteNow, exportEmployeeHistory,
-    openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay, goToEmployee, showCardNext,
+    openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay, goToEmployee, showCardNext, clearSpot,
     heroSlide, pickMiniDay, changeAvatar, _pickAvatar, _pickTelegramPhoto, openAvatarFrameModal, _pickFrameColor, saveNotificationSettings,
     openPvzRateModal,
     openBonusFineModal, deleteBonusFine, openAllowanceModal, deleteAllowanceConfirm, openAddPvzModal, deletePvzConfirm, bulkFreeMonthConfirm,

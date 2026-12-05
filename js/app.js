@@ -3,6 +3,7 @@
 // ============================================================
 const App = (() => {
   const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+  const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
   const WEEKDAYS = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
   const AVATAR_COLORS = ["#007aff","#8e44ad","#e67e22","#e91e63","#8bc34a","#2e7d32","#ff9500","#34c759"];
   const MAX_NAMES_PER_DAY = 2;
@@ -76,6 +77,7 @@ const App = (() => {
     wishEnabled: false,
     wishes: [],
     wishOpen: false,
+    next: { list: [], mates: [] },
   };
 
   function refreshIcons() {
@@ -155,6 +157,20 @@ const App = (() => {
   async function reloadShifts() {
     if (state.demo) return;
     state.shifts = await Api.getShiftsForMonth(state.year, state.month);
+    await loadNextShifts();
+  }
+
+  // Ближайшие смены (до трёх) и напарники на эти дни — для карточки на вкладке «Смены»
+  async function loadNextShifts() {
+    try {
+      const list = (await Api.getUpcomingShifts(state.employee.id, ShiftClock.today())).filter((s) => !ShiftClock.isOver(s)).slice(0, 3);
+      const mates = list.length ? await Api.getShiftsOnDates([...new Set(list.map((s) => s.shift_date))]) : [];
+      state.next = { list, mates };
+    } catch (e) {
+      console.warn("Ближайшие смены не загрузились:", e);
+      state.next = { list: [], mates: [] };
+    }
+    renderNextShift();
   }
 
   async function reloadRequests() {
@@ -167,6 +183,7 @@ const App = (() => {
     updateMonthLabel();
     renderCalendar();
     renderWishes();
+    renderNextShift();
     renderMyShifts();
     renderRequests();
     renderEmployees();
@@ -378,6 +395,7 @@ const App = (() => {
   function setRoundPay(on) {
     state.roundPay = !!on;
     try { localStorage.setItem("roundPay", on ? "1" : "0"); } catch (e) { /* без хранилища — просто на время сессии */ }
+    renderNextShift();
     renderProfile();
     renderManagement();
     refreshIcons();
@@ -1518,6 +1536,99 @@ const App = (() => {
     return state.myRequests.filter((r) => r.shifts && String(r.shifts.shift_date).slice(0, 7) === ym);
   }
 
+  // ---------------- БЛИЖАЙШАЯ СМЕНА ----------------
+  const RING_LEN = 2 * Math.PI * 100;
+
+  const ymdParts = (iso) => { const [y, m, d] = iso.split("-").map(Number); return { m: m - 1, d, wd: WD_SHORT[(new Date(y, m - 1, d).getDay() + 6) % 7] }; };
+  const dayShort = (iso) => { const p = ymdParts(iso); return `${p.d} ${MONTHS_GEN[p.m].slice(0, 3)}`; };
+  function dayLabel(iso) {
+    const p = ymdParts(iso), n = ShiftClock.daysUntil(iso);
+    return `${n === 0 ? "Сегодня" : n === 1 ? "Завтра" : p.wd}, ${p.d} ${MONTHS_GEN[p.m]}`;
+  }
+
+  // Что написано внутри кольца
+  function ringText(s) {
+    const st = ShiftClock.state(s);
+    const time = shiftTimeLabel(s);
+    if (st.phase === "short") return { st, top: "смена", big: fmtDuration(s.duration_minutes), bottom: "без точного времени" };
+    if (st.phase === "far") {
+      const n = ShiftClock.daysUntil(s.shift_date);
+      return { st, top: "через", big: `${n} ${plural(n, "день", "дня", "дней")}`, bottom: time };
+    }
+    return { st, top: st.phase === "going" ? "до конца" : "до начала", big: ShiftClock.fmtLeft(st.left), bottom: time };
+  }
+
+  const ringDash = (progress) => `${(RING_LEN * progress).toFixed(1)} ${RING_LEN.toFixed(1)}`;
+
+  function matesHtml(s) {
+    const mine = ShiftClock.bounds(s);
+    const list = state.next.mates.filter((m) => {
+      if (m.employee_id === s.employee_id || m.pvz_id !== s.pvz_id || m.shift_date !== s.shift_date) return false;
+      const b = ShiftClock.bounds(m);
+      return b.start < mine.end && b.end > mine.start;
+    }).map((m) => ({ shift: m, emp: state.employees.find((e) => e.id === m.employee_id) })).filter((x) => x.emp);
+    if (!list.length) return `<div class="ns-mates">в этот день вы без напарника</div>`;
+    const avatars = list.slice(0, 3).map(({ emp }) =>
+      `<span class="ns-ava" style="background:${colorForName(emp.full_name)}">${avatarInnerHtml(emp, emp.avatar_emoji || emp.full_name[0] || "?")}</span>`).join("");
+    const names = list.map(({ emp, shift }) => `${escapeHtml(emp.full_name)} (${shiftTimeLabel(shift)})`).join(", ");
+    return `<div class="ns-mates">${avatars}<span class="ns-names">вместе с вами: ${names}</span></div>`;
+  }
+
+  function nextSlideHtml(s) {
+    const pvz = state.pvz.find((p) => p.id === s.pvz_id);
+    const market = pvz?.marketplace === "ozon" ? "ozon" : "wb";
+    const r = ringText(s);
+    const isFull = !s.duration_minutes && pvz && s.start_time.slice(0, 5) === String(pvz.default_start_time || "09:00").slice(0, 5)
+      && s.end_time.slice(0, 5) === String(pvz.default_end_time || "21:00").slice(0, 5);
+    const hours = s.duration_minutes ? 0 : Math.round(hoursBetween(s.start_time, s.end_time) * 10) / 10;
+    const about = s.duration_minutes ? "короткая смена"
+      : `${String(hours).replace(".", ",")} ${Number.isInteger(hours) ? plural(hours, "час", "часа", "часов") : "часа"}${isFull ? " · полная смена" : ""}`;
+    return `<section class="hero-slide ns-slide ns-${market}">
+      <div class="ns-top"><span class="ns-chip">${market === "ozon" ? "Ozon" : "WB"}</span><span class="ns-chip">${dayLabel(s.shift_date)}</span></div>
+      <div class="ns-ring">
+        <svg viewBox="0 0 224 224" aria-hidden="true"><circle cx="112" cy="112" r="100"></circle><circle class="ns-arc" cx="112" cy="112" r="100" transform="rotate(-90 112 112)" stroke-dasharray="${ringDash(r.st.progress)}" ${r.st.progress ? "" : 'style="display:none"'}></circle></svg>
+        <div class="ns-in"><small class="ns-top-text">${r.top}</small><b>${r.big}</b><small class="ns-bottom-text">${r.bottom}</small></div>
+      </div>
+      <div class="ns-name">${escapeHtml(pvz?.name || "—")}</div>
+      <div class="ns-sub">${about}</div>
+      <div class="ns-money">${fmtRub(shiftAmount(s, pvz))}</div>
+      ${matesHtml(s)}
+    </section>`;
+  }
+
+  function renderNextShift() {
+    const box = document.getElementById("nextShift");
+    if (!box) return;
+    const list = state.demo ? [] : state.next.list;
+    const old = box.querySelector(".hero-slides");
+    const at = old ? Math.round(old.scrollLeft / (old.clientWidth || 1)) : 0;
+    box.style.display = list.length ? "" : "none";
+    if (!list.length) { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="hero-slides">${list.map(nextSlideHtml).join("")}</div>`
+      + (list.length > 1 ? `<div class="ns-dots">${list.map((_, i) => `<button type="button" aria-label="Смена ${i + 1}"></button>`).join("")}</div>` : "");
+    const slides = box.querySelector(".hero-slides");
+    bindSlides(slides, box.querySelector(".ns-dots"));
+    if (at) slides.scrollLeft = at * slides.clientWidth; // обновление не должно перелистывать обратно
+  }
+
+  // Раз в 30 секунд двигаем отсчёт, не перерисовывая карточку; закончившуюся смену заменяем следующей
+  function tickNextShift() {
+    const slides = document.querySelectorAll("#nextShift .ns-slide");
+    if (!slides.length || document.hidden) return;
+    if (state.next.list.some((s) => ShiftClock.isOver(s))) { loadNextShifts(); return; }
+    slides.forEach((el, i) => {
+      const r = ringText(state.next.list[i]);
+      el.querySelector(".ns-top-text").textContent = r.top;
+      el.querySelector(".ns-in b").textContent = r.big;
+      el.querySelector(".ns-bottom-text").textContent = r.bottom;
+      const arc = el.querySelector(".ns-arc");
+      arc.setAttribute("stroke-dasharray", ringDash(r.st.progress));
+      arc.style.display = r.st.progress ? "" : "none";
+    });
+  }
+  setInterval(tickNextShift, 30000);
+  document.addEventListener("visibilitychange", tickNextShift);
+
   function renderMyShifts() {
     const container = document.getElementById("myShiftsContainer");
     if (!container) return;
@@ -1527,7 +1638,7 @@ const App = (() => {
     const minePending = myRequestsForMonth();
 
     const items = [
-      ...mineConfirmed.map((s) => ({ pending: false, date: s.shift_date, start: s.start_time, end: s.end_time, pvzId: s.pvz_id })),
+      ...mineConfirmed.map((s) => ({ pending: false, date: s.shift_date, start: s.start_time, end: s.end_time, pvzId: s.pvz_id, short: s.duration_minutes })),
       ...minePending.map((r) => ({
         pending: true, date: r.shifts.shift_date,
         start: r.requested_start_time || r.shifts.start_time,
@@ -1549,7 +1660,7 @@ const App = (() => {
       return `<div class="my-shift-card" style="border-left-color:${pvzColor};">
         <div class="info">
           <div class="pzv-name"><i data-lucide="building-2"></i> ${escapeHtml(pvzName)}</div>
-          <div class="date-time">${dateLabel} • ${it.start.slice(0,5)}–${it.end.slice(0,5)}</div>
+          <div class="date-time">${dateLabel} • ${shiftTimeLabel({ start_time: it.start, end_time: it.end, duration_minutes: it.short })}</div>
           ${it.pending ? `<div class="status-badge pending"><i data-lucide="clock"></i> Заявка отправлена</div>` : ""}
         </div>
       </div>`;
@@ -1612,20 +1723,13 @@ const App = (() => {
     }
 
     activeContainer.innerHTML = active.map((e) => `
-      <div class="employee-card collapsible${pinIndex(e) >= 0 ? " pinned" : ""}" onclick="App.toggleEmpCard(this, event)" data-name="${escapeHtml((e.full_name + " " + (e.real_name || "")).toLowerCase())}" data-tgusername="${escapeHtml((e.tg_username || "").toLowerCase())}" data-tr="${Pay.isTraineePosition(e.position) ? 1 : 0}" data-pvz="${[...new Set((state.shifts || []).filter((s) => s.employee_id === e.id).map((s) => s.pvz_id))].join(",")}">
+      <div class="employee-card clickable${pinIndex(e) >= 0 ? " pinned" : ""}" onclick="App.openEmpCard('${e.id}')" data-name="${escapeHtml((e.full_name + " " + (e.real_name || "")).toLowerCase())}" data-tgusername="${escapeHtml((e.tg_username || "").toLowerCase())}" data-tr="${Pay.isTraineePosition(e.position) ? 1 : 0}" data-pvz="${[...new Set((state.shifts || []).filter((s) => s.employee_id === e.id).map((s) => s.pvz_id))].join(",")}">
         <div class="avatar" style="background:${colorForName(e.full_name)}; box-shadow:0 0 0 2px ${e.avatar_frame || DEFAULT_FRAME_COLOR};">${avatarInnerHtml(e, e.avatar_emoji || e.full_name[0] || "?")}</div>
         <div class="info">
           <div class="name">${escapeHtml(fullName(e))}${state.employee.is_admin && safeUser(e.tg_username) ? ` <span class="tg-handle" style="font-weight:400; font-size:12px; color:var(--text-secondary, #8e8e93);">@${safeUser(e.tg_username)}</span>` : ""}</div>
           <div class="role">${escapeHtml(e.position || "Менеджер")}${e.terminated_at ? ` • уволен, удалим ${e.delete_after.split("-").reverse().join(".")}` : ""}</div>
         </div>
-        <i data-lucide="chevron-down" class="emp-chevron"></i>
-        <div class="actions">
-          ${safeUser(e.tg_username) ? `<button class="chat-btn" onclick="App.openChat('${safeUser(e.tg_username)}')" title="Чат в Telegram"><i data-lucide="message-circle"></i></button>` : ""}
-          ${isBoss(e) || isYana(e) ? `<button class="chat-btn" onclick="App.callEmployee('${e.id}')" title="${escapeHtml(e.phone || "Телефон")}"><i data-lucide="phone"></i></button>` : ""}
-          ${isBoss(e) ? "" : `<button class="edit-btn admin-only" onclick="App.openEmployeeScheduleModal('${e.id}')" title="График за месяц"><i data-lucide="calendar"></i></button>`}
-          <button class="edit-btn admin-only" onclick="App.openEditEmployeeModal('${e.id}')" title="Редактировать"><i data-lucide="pencil"></i></button>
-          <button class="delete admin-only" onclick="App.openDeleteEmployeeModal('${e.id}')" title="Уволить"><i data-lucide="trash-2"></i></button>
-        </div>
+        <i data-lucide="chevron-right" class="emp-chevron"></i>
       </div>`).join("");
 
     if (pendingSection) {
@@ -1898,10 +2002,110 @@ const App = (() => {
     }
   }
 
-  // карточка сотрудника: кнопки свёрнуты, по нажатию на карточку раскрываются
-  function toggleEmpCard(card, ev) {
-    if (ev && ev.target.closest && ev.target.closest(".actions")) return;
-    card.classList.toggle("open");
+  // ---------------- КАРТОЧКА СОТРУДНИКА ----------------
+  // Открывается по нажатию на человека: размытое фото, орбита (смены, часы, следующая смена), свайп на календарь.
+  // Деньги и админские кнопки — только в админском режиме.
+  let card = null; // { id, miniDay }
+
+  function openEmpCard(id) {
+    const e = state.employees.find((x) => x.id === id);
+    if (!e) return;
+    const admin = state.employee.is_admin && state.isAdminView;
+    const boss = isBoss(e);
+    const user = safeUser(e.tg_username);
+    const canCall = boss || isYana(e) || (admin && e.phone);
+    const photo = tgPhotoOf(e);
+    const frame = e.avatar_frame || DEFAULT_FRAME_COLOR;
+    const shifts = state.shifts.filter((s) => s.employee_id === id);
+    const hours = Math.round(shifts.reduce((sum, s) => sum + hoursBetween(s.start_time, s.end_time), 0));
+    const sat = (value, label, cls = "", ids = "") => `<div class="sat"><div class="sat-body ${cls}"><b ${ids}>${value}</b><span>${label}</span></div></div>`;
+    const orbit = boss ? "" : `<div class="orbit-ring"></div><div class="orbit-rotor">
+        ${sat(shifts.length, plural(shifts.length, "смена", "смены", "смен"))}
+        ${sat(hours, plural(hours, "час", "часа", "часов"))}
+        ${sat("…", "след. смена", "sat-money", 'id="ecNext"')}
+      </div>`;
+    const actions = [
+      canCall ? `<button type="button" class="ec-btn" onclick="App.callEmployee('${e.id}')"><i data-lucide="phone"></i> Позвонить</button>` : "",
+      user ? `<button type="button" class="ec-btn ec-main" onclick="App.openChat('${user}')"><i data-lucide="message-circle"></i> Написать</button>` : "",
+    ].join("");
+
+    const profileSlide = `<section class="hero-slide">
+        <div class="orbit${boss ? " orbit-plain" : ""}">${orbit}
+          <div class="profile-avatar" style="box-shadow:0 0 0 3px ${escapeHtml(frame)}">${avatarInnerHtml(e, e.avatar_emoji || e.full_name[0] || "?")}</div>
+        </div>
+        <div class="hero-name">${escapeHtml(fullName(e))}</div>
+        <div class="hero-sub">${escapeHtml(e.position || "Менеджер")}${user ? ` · @${user}` : ""}</div>
+        ${actions ? `<div class="ec-actions">${actions}</div>` : ""}
+      </section>`;
+    const calendarSlide = boss ? "" : `<section class="hero-slide">
+        <div class="mini-title" id="ecMiniTitle"></div>
+        <div class="mini-cal" id="ecMiniCal"></div>
+        <div class="mini-info" id="ecMiniInfo"></div>
+      </section>`;
+
+    const salary = admin && !boss
+      ? `<button type="button" class="ec-row" onclick="App.openEmployeeScheduleModal('${e.id}')"><span>Зарплата за ${MONTHS[state.month].toLowerCase()}</span><b>${fmtRub(salaryOf(e, "full").amount)}</b></button>` : "";
+    const adminButtons = admin ? `<div class="ec-admin">
+        <button type="button" onclick="App.openEditEmployeeModal('${e.id}')"><i data-lucide="pencil"></i> Изменить</button>
+        <button type="button" class="ec-danger" onclick="App.openDeleteEmployeeModal('${e.id}')"><i data-lucide="trash-2"></i> Уволить</button>
+      </div>` : "";
+
+    openModal("", "", null); // сбрасывает прошлую карточку
+    card = { id, miniDay: null };
+    const box = document.getElementById("modalBox");
+    box.classList.add("emp-box");
+    box.innerHTML = `
+      <div class="profile-hero compact" id="ecHero" style="--frame:${escapeHtml(frame)}">
+        <div class="hero-bg" id="ecBg"></div>
+        <div class="hero-tools"><span class="ns-chip" id="ecStatus" style="visibility:hidden">—</span><button type="button" class="ec-close" onclick="App.closeModal()" aria-label="Закрыть"><i data-lucide="x"></i></button></div>
+        <div class="hero-slides" id="ecSlides">${profileSlide}${calendarSlide}</div>
+        ${boss ? "" : `<div class="hero-dots" id="ecDots"><button type="button" class="active">Профиль</button><button type="button">Смены</button></div>`}
+      </div>
+      ${salary}${adminButtons}`;
+    paintHeroBg(document.getElementById("ecBg"), photo);
+    box.querySelector(".profile-avatar .ava-img")?.addEventListener("error", () => paintHeroBg(document.getElementById("ecBg"), null));
+    if (!boss) {
+      bindSlides(document.getElementById("ecSlides"), document.getElementById("ecDots"));
+      renderCardCalendar();
+      loadCardNext(e);
+    }
+    refreshIcons();
+  }
+
+  // Следующая смена и статус «сегодня на смене» берутся из базы, а не из открытого месяца
+  async function loadCardNext(e) {
+    const mine = card;
+    let list = [];
+    let failed = false;
+    try { list = (await Api.getUpcomingShifts(e.id, ShiftClock.today())).filter((s) => !ShiftClock.isOver(s)); }
+    catch (err) { console.warn("Следующая смена не загрузилась:", err); failed = true; }
+    if (card !== mine) return; // пока грузили, открыли другого человека или закрыли карточку
+    const next = document.getElementById("ecNext");
+    const chip = document.getElementById("ecStatus");
+    if (!next || !chip) return;
+    const today = list.find((s) => s.shift_date === ShiftClock.today());
+    const later = list.find((s) => s.shift_date !== ShiftClock.today());
+    next.textContent = later ? dayShort(later.shift_date) : failed ? "—" : "нет";
+    let text = "";
+    if (today) {
+      const st = ShiftClock.state(today).phase;
+      text = st === "going" ? `Сейчас на смене · до ${today.end_time.slice(0, 5)}` : `Сегодня смена · ${shiftTimeLabel(today)}`;
+    } else if (!failed) text = "Сегодня не работает";
+    chip.textContent = text || "—";
+    chip.style.visibility = text ? "visible" : "hidden";
+  }
+
+  function renderCardCalendar() {
+    const admin = state.employee.is_admin && state.isAdminView;
+    renderMiniCalendar({
+      prefix: "ecMini", employeeId: card.id, selected: card.miniDay, showMoney: admin,
+      onPick: "App.pickCardDay", requests: [],
+    });
+  }
+
+  function pickCardDay(date) {
+    card.miniDay = card.miniDay === date ? null : date;
+    renderCardCalendar();
   }
 
   function openChat(username) {
@@ -1914,8 +2118,7 @@ const App = (() => {
 
   // ---------------- ПРОФИЛЬ ----------------
   // Фон карточки профиля — то же фото, размытое. Нет фото — остаётся градиент из CSS (цвет рамки и темы).
-  function paintHeroBg(photo) {
-    const bg = document.getElementById("heroBg");
+  function paintHeroBg(bg, photo) {
     if (bg) bg.style.backgroundImage = photo ? `url(${JSON.stringify(photo)})` : "";
   }
 
@@ -1924,57 +2127,74 @@ const App = (() => {
     return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
   };
 
-  // Мини-календарь «Мои смены» (второй слайд карточки): весь открытый месяц, тап по дню — подробности.
-  function renderMiniCalendar() {
-    const grid = document.getElementById("miniCal");
+  // Мини-календарь (второй слайд карточек профиля и сотрудника): весь открытый месяц, тап по дню — подробности.
+  function renderMiniCalendar({ prefix, employeeId, selected, showMoney, onPick, requests }) {
+    const grid = document.getElementById(`${prefix}Cal`);
     if (!grid) return;
-    const me = state.employee.id;
     const days = new Date(state.year, state.month + 1, 0).getDate();
     const offset = (new Date(state.year, state.month, 1).getDay() + 6) % 7;
     const now = new Date();
     const todayStr = dateStrFor(now.getFullYear(), now.getMonth(), now.getDate());
-    const mine = new Set(state.shifts.filter((s) => s.employee_id === me).map((s) => s.shift_date));
-    const waiting = new Set(myRequestsForMonth().map((r) => r.shifts.shift_date));
-    if (state.miniDay && !mine.has(state.miniDay) && !waiting.has(state.miniDay)) state.miniDay = null;
+    const mine = new Set(state.shifts.filter((s) => s.employee_id === employeeId).map((s) => s.shift_date));
+    const waiting = new Set(requests.map((r) => r.shifts.shift_date));
 
     let html = WD_SHORT.map((w) => `<div class="wd">${w}</div>`).join("") + "<div></div>".repeat(offset);
     for (let d = 1; d <= days; d++) {
       const date = dateStrFor(state.year, state.month, d);
       const kind = mine.has(date) ? "work" : waiting.has(date) ? "wait" : "";
-      const cls = ["mini-day", kind, date === todayStr ? "today" : "", date === state.miniDay ? "selected" : ""].filter(Boolean).join(" ");
-      html += `<button type="button" class="${cls}" ${kind ? `onclick="App.pickMiniDay('${date}')"` : "disabled"}>${d}</button>`;
+      const cls = ["mini-day", kind, date === todayStr ? "today" : "", date === selected ? "selected" : ""].filter(Boolean).join(" ");
+      html += `<button type="button" class="${cls}" ${kind ? `onclick="${onPick}('${date}')"` : "disabled"}>${d}</button>`;
     }
     grid.innerHTML = html;
-    document.getElementById("miniTitle").textContent = `${MONTHS[state.month]} ${state.year}`;
+    document.getElementById(`${prefix}Title`).textContent = `${MONTHS[state.month]} ${state.year}`;
 
-    const line = (pvzName, time, tail) => `<div><b>${escapeHtml(pvzName || "—")}</b> · ${time} · ${tail}</div>`;
+    const line = (pvzName, time, tail) => `<div><b>${escapeHtml(pvzName || "—")}</b> · ${time}${tail ? ` · ${tail}` : ""}</div>`;
     let info = mine.size || waiting.size ? "Нажмите на отмеченный день" : "В этом месяце смен пока нет";
-    if (state.miniDay) {
-      const done = state.shifts.filter((s) => s.employee_id === me && s.shift_date === state.miniDay).map((s) => {
+    if (selected && (mine.has(selected) || waiting.has(selected))) {
+      const done = state.shifts.filter((s) => s.employee_id === employeeId && s.shift_date === selected).map((s) => {
         const pvz = state.pvz.find((p) => p.id === s.pvz_id);
-        return line(pvz?.name, shiftTimeLabel(s), fmtRub(shiftAmount(s, pvz)));
+        return line(pvz?.name, shiftTimeLabel(s), showMoney ? fmtRub(shiftAmount(s, pvz)) : "");
       });
-      const asked = myRequestsForMonth().filter((r) => r.shifts.shift_date === state.miniDay).map((r) =>
+      const asked = requests.filter((r) => r.shifts.shift_date === selected).map((r) =>
         line(r.shifts.pvz?.name, `${(r.requested_start_time || r.shifts.start_time).slice(0,5)}–${(r.requested_end_time || r.shifts.end_time).slice(0,5)}`, "заявка"));
-      info = `<div>${fmtDMYW(state.miniDay)}</div>` + done.concat(asked).join("");
+      info = `<div>${fmtDMYW(selected)}</div>` + done.concat(asked).join("");
     }
-    document.getElementById("miniInfo").innerHTML = info;
+    document.getElementById(`${prefix}Info`).innerHTML = info;
+  }
+
+  function renderMyCalendar() {
+    renderMiniCalendar({
+      prefix: "mini", employeeId: state.employee.id, selected: state.miniDay, showMoney: true,
+      onPick: "App.pickMiniDay", requests: myRequestsForMonth(),
+    });
   }
 
   function pickMiniDay(date) {
     state.miniDay = state.miniDay === date ? null : date;
-    renderMiniCalendar();
+    renderMyCalendar();
   }
 
-  function heroSlide(i) {
-    const box = document.getElementById("heroSlides");
+  function slideTo(box, i) {
     box.scrollTo({ left: i * box.clientWidth, behavior: "smooth" });
   }
+  function heroSlide(i) {
+    slideTo(document.getElementById("heroSlides"), i);
+  }
 
-  document.getElementById("heroSlides")?.addEventListener("scroll", (ev) => {
-    const i = Math.round(ev.target.scrollLeft / (ev.target.clientWidth || 1));
-    document.querySelectorAll("#heroDots button").forEach((b, n) => b.classList.toggle("active", n === i));
-  }, { passive: true });
+  // Подсветка точки (вкладки) под слайдами; по нажатию на точку — переход к слайду
+  function bindSlides(slides, dots) {
+    if (!slides || !dots) return;
+    const buttons = [...dots.querySelectorAll("button")];
+    const mark = () => {
+      const i = Math.round(slides.scrollLeft / (slides.clientWidth || 1));
+      buttons.forEach((b, n) => b.classList.toggle("active", n === i));
+    };
+    slides.addEventListener("scroll", mark, { passive: true });
+    buttons.forEach((b, n) => { b.onclick = () => slideTo(slides, n); });
+    mark();
+  }
+
+  bindSlides(document.getElementById("heroSlides"), document.getElementById("heroDots"));
 
   function paintProfileAvatar() {
     const e = state.employee;
@@ -1983,9 +2203,9 @@ const App = (() => {
     if (emojiEl) emojiEl.textContent = e.avatar_emoji || "👤";
     if (imgEl) {
       const photo = tgPhotoOf(e);
-      paintHeroBg(photo);
+      paintHeroBg(document.getElementById("heroBg"), photo);
       if (photo) {
-        imgEl.onerror = () => { imgEl.style.display = "none"; paintHeroBg(null); };
+        imgEl.onerror = () => { imgEl.style.display = "none"; paintHeroBg(document.getElementById("heroBg"), null); };
         imgEl.referrerPolicy = "no-referrer";
         imgEl.src = photo;
         imgEl.style.display = "block";
@@ -2011,7 +2231,7 @@ const App = (() => {
     if (roleEl) roleEl.textContent = e.position || "Сотрудник";
     const tgEl = document.getElementById("profileTgId");
     if (tgEl) tgEl.textContent = e.tg_username ? `@${e.tg_username}` : `${e.tg_id}`;
-    renderMiniCalendar();
+    renderMyCalendar();
     if (state.demo) return;
 
     const myShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, state.payPeriod));
@@ -2245,6 +2465,22 @@ const App = (() => {
   }
 
   // ---------------- УПРАВЛЕНИЕ ----------------
+  // Зарплата сотрудника за период открытого месяца: смены + бонусы + надбавки + приёмка − штрафы
+  function salaryOf(e, period) {
+    const empShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, period));
+    const base = empShifts.reduce((sum, s) => sum + shiftAmount(s, state.pvz.find((p) => p.id === s.pvz_id)), 0);
+    const bf = state.bonusesFines.filter((b) => b.employee_id === e.id && bfInPeriod(b, period));
+    const bonuses = bf.filter((b) => b.kind === "bonus");
+    const fines = bf.filter((b) => b.kind === "fine");
+    const bonusSum = bonuses.reduce((s, b) => s + Number(b.amount), 0);
+    const fineSum = fines.reduce((s, b) => s + Number(b.amount), 0);
+    const al = allowancesFor(e.id, period);
+    const alSum = al.reduce((s, a) => s + a.amount, 0);
+    const accSum = acceptanceFor(e.id, period);
+    const amount = base + bonusSum + alSum + accSum - fineSum;
+    return { empShifts, base, bonuses, fines, bonusSum, fineSum, al, alSum, accSum, amount };
+  }
+
   function renderManagement() {
     const listEl = document.getElementById("financeEmployeeList");
     if (!listEl) return;
@@ -2257,17 +2493,7 @@ const App = (() => {
     const activeEmployees = state.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e));
 
     const rows = activeEmployees.map((e) => {
-      const empShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, state.payPeriod));
-      const base = empShifts.reduce((sum, s) => sum + shiftAmount(s, state.pvz.find((p) => p.id === s.pvz_id)), 0);
-      const bf = state.bonusesFines.filter((b) => b.employee_id === e.id && bfInPeriod(b, state.payPeriod));
-      const bonuses = bf.filter((b) => b.kind === "bonus");
-      const fines = bf.filter((b) => b.kind === "fine");
-      const bonusSum = bonuses.reduce((s, b) => s + Number(b.amount), 0);
-      const fineSum = fines.reduce((s, b) => s + Number(b.amount), 0);
-      const al = allowancesFor(e.id, state.payPeriod);
-      const alSum = al.reduce((s, a) => s + a.amount, 0);
-      const accSum = acceptanceFor(e.id, state.payPeriod);
-      const amount = base + bonusSum + alSum + accSum - fineSum;
+      const { empShifts, base, bonuses, fines, bonusSum, fineSum, al, alSum, accSum, amount } = salaryOf(e, state.payPeriod);
       fund += amount;
       // подпись «с учётом…» — только если у человека есть надбавки, бонусы или штрафы
       const parts = [];
@@ -2370,7 +2596,6 @@ const App = (() => {
   }
 
   // ---- Сверка смен: рассылка в бота перед зарплатой + кто отметился ----
-  const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 
   // период сверки считается от текущей даты: 1–15 числа → «с 1 по 15» этого месяца,
   // с 16-го → «с 16 по последний день» этого месяца (30 или 31, в феврале 28/29)
@@ -3318,6 +3543,8 @@ const App = (() => {
         ${onConfirm ? `<button class="btn-confirm" id="modalConfirmBtn">Сохранить</button>` : ""}
       </div>
     `;
+    box.classList.remove("emp-box");
+    card = null;
     document.getElementById("modalOverlay").classList.add("show");
     if (onConfirm) {
       document.getElementById("modalConfirmBtn").onclick = async (ev) => {
@@ -3335,7 +3562,8 @@ const App = (() => {
 
   function closeModal() {
     document.getElementById("modalOverlay").classList.remove("show");
-    document.getElementById("modalBox").classList.remove("wide");
+    document.getElementById("modalBox").classList.remove("wide", "emp-box");
+    card = null;
   }
 
   document.getElementById("modalOverlay").addEventListener("click", (e) => {
@@ -3353,7 +3581,7 @@ const App = (() => {
     openShiftRequestsModal, approveRequest, rejectRequest, rejectAllRequests,
     _filterEmpPicker, _selectEmp,
     filterEmployees, setEmpFilter, openAddEmployeeModal, openEditEmployeeModal, callEmployee, openDeleteEmployeeModal, hardDeleteNow, exportEmployeeHistory,
-    openEmployeeScheduleModal, grantAccess, openChat, toggleEmpCard,
+    openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay,
     heroSlide, pickMiniDay, changeAvatar, _pickAvatar, _pickTelegramPhoto, openAvatarFrameModal, _pickFrameColor, saveNotificationSettings,
     openPvzRateModal,
     openBonusFineModal, deleteBonusFine, openAllowanceModal, deleteAllowanceConfirm, openAddPvzModal, deletePvzConfirm, bulkFreeMonthConfirm,

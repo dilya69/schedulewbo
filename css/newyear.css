@@ -425,6 +425,7 @@ body[class*="theme-ny-"] .finance-employee { border: 1px solid var(--border); }
 /* ============================================================
    ПРОФИЛЬ: подарочная бумага, лента, шапка Деда Мороза на фото
    ============================================================ */
+body[class*="theme-ny-"] .next-shift,
 body[class*="theme-ny-"] .profile-hero { border: 1px solid var(--border); }
 body[class*="theme-ny-"] .profile-avatar::after {
     content: "";
@@ -436,6 +437,8 @@ body[class*="theme-ny-"] .profile-avatar::after {
     pointer-events: none;
     z-index: 3;
 }
+/* в карточке сотрудника аватар меньше — и шапка меньше */
+body[class*="theme-ny-"] .compact .profile-avatar::after { top: -16px; left: -6px; width: 44px; height: 39px; }
 
 /* маленькие шапки на аватарках сотрудников */
 body[class*="theme-ny-"] .employee-card .avatar::after {

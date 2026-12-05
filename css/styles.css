@@ -1627,12 +1627,9 @@ button { color: inherit; }
 }
 .bday-card.bd-6::before { content: "🥳"; } .bday-card.bd-6::after { content: "⭐"; }
 
-/* Вкладка «Сотрудники»: кнопки свёрнуты, раскрываются по нажатию на карточку */
-.employee-card.collapsible { flex-wrap: wrap; cursor: pointer; }
-.employee-card.collapsible .emp-chevron { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-secondary); transition: transform .2s; }
-.employee-card.collapsible.open .emp-chevron { transform: rotate(180deg); }
-.employee-card.collapsible .actions { display: none; flex-basis: 100%; justify-content: flex-end; gap: 10px; padding-top: 8px; margin-top: 8px; border-top: 1px solid rgba(128,128,128,0.2); }
-.employee-card.collapsible.open .actions { display: flex; }
+/* Вкладка «Сотрудники»: по нажатию открывается карточка человека */
+.employee-card.clickable { cursor: pointer; }
+.employee-card .emp-chevron { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-secondary); }
 
 /* Надбавки: кнопка «+ Надбавка» и строки списка */
 .al-add-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 14px; border: none; border-radius: 30px; background: #34c759; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.15s; }
@@ -1646,10 +1643,6 @@ button { color: inherit; }
 .al-btn:active { transform: scale(0.9); }
 .al-btn.al-del { color: #ff3b30; }
 .al-btn svg.lucide { width: 14px; height: 14px; }
-/* карточка сотрудника: кнопки действий — аккуратные круглые */
-.employee-card.collapsible .actions button { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: rgba(128,128,128,0.15); display: inline-flex; align-items: center; justify-content: center; }
-.employee-card.collapsible .actions button svg.lucide { width: 16px; height: 16px; }
-
 /* быстрые варианты типа надбавки (вместо datalist, который глючит в Telegram) */
 .al-chip { padding: 5px 12px; border: 1px solid rgba(128,128,128,0.35); border-radius: 30px; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
 .al-chip:active { background: rgba(128,128,128,0.2); }
@@ -1692,3 +1685,58 @@ button { color: inherit; }
 .data-btn b { display:block; font-size:12.5px; }
 .data-btn small { display:block; font-size:10.5px; color:var(--text-secondary); }
 .data-btn:active { transform:scale(0.98); }
+
+/* ---------- БЛИЖАЙШАЯ СМЕНА (вкладка «Смены») ----------
+   Как и профиль, карточка всегда тёмная с белым текстом; цвет фона — по площадке. */
+.next-shift { position: relative; border-radius: 20px; overflow: hidden; margin-bottom: 12px; color: #fff; flex-shrink: 0; }
+.next-shift .hero-slides { align-items: stretch; }
+.next-shift .ns-slide { justify-content: flex-start; text-align: center; padding: 12px 12px 30px; }
+.ns-wb { background: radial-gradient(circle at 20% 15%, #c13bd0, transparent 55%), radial-gradient(circle at 85% 85%, #5b2be0, transparent 60%), #1b1024; }
+.ns-ozon { background: radial-gradient(circle at 20% 15%, #1f8bff, transparent 55%), radial-gradient(circle at 85% 85%, #0a3fd1, transparent 60%), #0b1530; }
+.ns-top { display: flex; justify-content: space-between; width: 100%; gap: 8px; }
+.ns-chip { font-size: 10px; font-weight: 600; padding: 4px 10px; border-radius: 20px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.2); color: #fff; }
+.ns-ring { position: relative; width: 148px; height: 148px; margin: 6px auto; flex-shrink: 0; }
+.ns-ring svg { width: 100%; height: 100%; }
+.ns-ring circle { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 10; }
+.ns-ring .ns-arc { stroke: #ffd166; stroke-linecap: round; transition: stroke-dasharray .6s; }
+.ns-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ns-in small { font-size: 10px; opacity: .75; }
+.ns-in b { font-size: 22px; margin: 2px 0; white-space: nowrap; }
+.ns-name { font-weight: 800; font-size: 17px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-sub { font-size: 12px; opacity: .75; margin-top: 2px; }
+.ns-money { margin-top: 8px; background: #ffd166; color: #1c1c1e; font-weight: 800; font-size: 13px; padding: 5px 13px; border-radius: 20px; }
+.ns-mates { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 8px; font-size: 11px; opacity: .92; max-width: 100%; }
+.ns-ava { position: relative; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+.ns-names { margin-left: 4px; text-align: left; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+.ns-dots { position: absolute; left: 0; right: 0; bottom: 11px; display: flex; justify-content: center; gap: 6px; }
+.ns-dots button { width: 7px; height: 7px; padding: 0; border: none; border-radius: 9px; background: rgba(255,255,255,.35); cursor: pointer; }
+.ns-dots button.active { width: 20px; background: #fff; }
+
+/* ---------- КАРТОЧКА СОТРУДНИКА (компактный вариант карточки профиля) ---------- */
+body .modal-overlay .modal-box.emp-box { background: transparent; background-image: none; border: none; padding: 0; border-radius: 20px; }
+.profile-hero.compact { border-radius: 20px; margin-bottom: 8px; }
+.compact .hero-tools { align-items: center; min-height: 40px; }
+.compact .hero-slide { padding-bottom: 4px; }
+.compact .orbit { --r: 72px; height: 196px; }
+.compact .orbit-plain { height: 120px; }
+.compact .profile-avatar { width: 72px; height: 72px; font-size: 32px; cursor: default; }
+.compact .profile-avatar:active { scale: 1; }
+.compact .sat-body { min-width: 54px; padding: 4px 9px; border-radius: 14px; }
+.compact .sat-body b { font-size: 13px; }
+.compact .sat-body span { font-size: 9px; }
+.compact .hero-name { font-size: 18px; }
+.compact .hero-sub { font-size: 12px; }
+.compact .mini-title { font-size: 13px; margin-bottom: 6px; }
+.compact .mini-day { height: 28px; }
+.compact .mini-info { min-height: 36px; margin-top: 6px; }
+.compact > .hero-slides + * { margin-top: 2px; }
+.compact:not(:has(.hero-dots)) { padding-bottom: 12px; }
+.ec-close { width: 28px; height: 28px; margin-left: auto; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.14); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.modal-box .ec-close svg.lucide, .ec-close svg { margin: 0; width: 14px; height: 14px; }
+.ec-actions { display: flex; gap: 8px; width: 100%; margin-top: 10px; }
+.ec-btn { flex: 1; padding: 8px; border: none; border-radius: 20px; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.16); color: #fff; cursor: pointer; }
+.ec-btn.ec-main { background: #fff; color: #1c1c1e; }
+.ec-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 12px 14px; margin-bottom: 8px; border: none; border-radius: 14px; background: var(--card-bg); color: var(--text); font-size: 13px; cursor: pointer; }
+.ec-admin { display: flex; gap: 8px; }
+.ec-admin button { flex: 1; padding: 11px; border: none; border-radius: 14px; background: var(--card-bg); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ec-admin .ec-danger { color: #ff3b30; }

@@ -26,6 +26,7 @@ js/admin.js           ядро админки (Admin: S, section(), act(), modal
 js/admin-*.js         разделы админки, подключаются через Admin.section / Admin.act
 js/sheet-import.js    разбор графика из Excel (см. «Дубли»)
 js/pay.js             ЕДИНЫЕ правила оплаты смен, бонусов, тикетов (чистая логика, тесты: scripts/test-pay.js)
+js/shift-clock.js     фаза смены «сейчас» для карточек (чистая логика, тест: scripts/test-shift-clock.js)
 js/acceptance.js      расчёт «Приёмки WB» (чистая логика без DOM и Supabase)
 js/quest.js, css/quest.css      квест для корпоратива
 js/xmas-eve.js, css/newyear.css, css/xmas-eve.css      новогодние темы
@@ -76,7 +77,7 @@ scripts/              проверки перед коммитом (test-pay.js,
 - **Дубли (две оставшиеся копии, проверять скриптами):**
   - парсер графика: источник `js/sheet-import.js`, копия `supabase/functions/_shared/sheet-import.js` (CLI не пускает импорт за пределы папки функций). Правишь источник, копируешь поверх, запускаешь `node scripts/check-duplicates.js`
   - расчёт оплаты: источник `js/pay.js`, копия логики в `send-monthly-report/index.ts` (отчёт 28-го). Ставки и запасной `FIXED_PAY` сверяет `node scripts/test-pay.js` (падает, если копия разошлась), остальное при правке `pay.js` повторять в отчёте вручную
-- Перед коммитом: `node scripts/test-pay.js && node scripts/check-duplicates.js`.
+- Перед коммитом: `node scripts/test-pay.js && node scripts/test-shift-clock.js && node scripts/check-duplicates.js`.
 - Фиксированные суммы за смены по промежуткам живут в БД (`pvz_pay_rules`, миграция `sql/migration_pay_rules_fixed.sql`), админ правит их в админке: Управление ПВЗ → «Фикс. суммы». Правило действует для смен с даты `valid_from`; несколько записей на один промежуток = история тарифа. Встроенный `FIXED_PAY` в `js/pay.js` — только запасной вариант на случай, если правила не загрузились: новые тарифы туда не вносить.
 - Время и даты считаем в Europe/Moscow.
 - Стиль: чистый JS без сборки, модули как IIFE (`const App = (() => {...})()`), без фреймворков. Новый раздел админки: файл `js/admin-<имя>.js` + `Admin.section(...)` + `<script>` в `admin.html`.

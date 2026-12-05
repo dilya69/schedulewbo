@@ -240,6 +240,31 @@ const Api = (() => {
     return data;
   }
 
+  // Смены сотрудника начиная с даты (для «ближайшей смены»): не зависит от открытого в приложении месяца
+  async function getUpcomingShifts(employeeId, fromDate, limit = 6) {
+    const { data, error } = await client
+      .from("shifts")
+      .select("*")
+      .eq("employee_id", employeeId)
+      .gte("shift_date", fromDate)
+      .order("shift_date")
+      .order("start_time")
+      .limit(limit);
+    if (error) throw error;
+    return data;
+  }
+
+  // Все занятые смены на перечисленные даты — чтобы показать, кто работает вместе
+  async function getShiftsOnDates(dates) {
+    const { data, error } = await client
+      .from("shifts")
+      .select("pvz_id, shift_date, start_time, end_time, duration_minutes, employee_id")
+      .in("shift_date", dates)
+      .not("employee_id", "is", null);
+    if (error) throw error;
+    return data;
+  }
+
   async function upsertShift({ id, pvz_id, shift_date, start_time, end_time, employee_id, status, custom_amount, duration_minutes }) {
     const payload = { pvz_id, shift_date, start_time, end_time, employee_id, status, custom_amount: custom_amount ?? null, duration_minutes: duration_minutes ?? null };
     if (id) payload.id = id;
@@ -682,7 +707,7 @@ const Api = (() => {
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe,
     getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, bulkCreateFreeMonth,
-    getShiftsForMonth, upsertShift, deleteShift, applySheetPlan,
+    getShiftsForMonth, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,
     getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getAcceptance, upsertAcceptance, setAcceptanceStatus, setAcceptanceShares, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,

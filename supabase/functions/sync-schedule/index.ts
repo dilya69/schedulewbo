@@ -175,15 +175,29 @@ async function downloadXlsx(publicUrl: string): Promise<ArrayBuffer> {
   throw lastErr;
 }
 
-async function notifyAdmins(text: string) {
+// Кому слать. Сбои импорта (technical): выбранным в schedule_sync_alert_recipients.
+// Замечания по сменам, а также если список пуст или не прочитался: всем активным админам.
+async function alertRecipients(technical: boolean): Promise<number[]> {
+  const base = () => db.from("employees").select("tg_id").eq("is_active", true).gt("tg_id", 0);
+  if (technical) {
+    const { data: chosen } = await db.from("schedule_sync_alert_recipients").select("employee_id");
+    if (chosen?.length) {
+      const { data } = await base().in("id", chosen.map((r: any) => r.employee_id));
+      if (data?.length) return data.map((e: any) => e.tg_id);
+    }
+  }
+  const { data } = await base().eq("is_admin", true);
+  return (data || []).map((e: any) => e.tg_id);
+}
+
+async function sendAlert(text: string, technical: boolean) {
   const token = Deno.env.get("BOT_TOKEN");
   if (!token) return;
-  const { data: admins } = await db.from("employees").select("tg_id").eq("is_admin", true).eq("is_active", true).gt("tg_id", 0);
-  for (const a of admins || []) {
+  for (const chat_id of await alertRecipients(technical)) {
     try {
       await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: a.tg_id, text }),
+        body: JSON.stringify({ chat_id, text }),
       });
     } catch (_) { /* уведомление не критично */ }
   }
@@ -245,9 +259,9 @@ async function finishLink(link: Link, status: string, message: string, alert: st
     last_run_at: now, last_status: status, last_message: message, last_alert: alert,
     last_month: month ?? link.last_month, updated_at: now,
   }).eq("id", link.id);
-  // шлём админам только когда проблема новая или изменилась; "transient:N" — служебный счётчик коротких сбоев
+  // шлём сообщение только когда проблема новая или изменилась; "transient:N" — служебный счётчик коротких сбоев
   if (alert && alert !== prevAlert && !alert.startsWith("transient:")) {
-    await notifyAdmins(`📋 График из таблицы (${linkLabel(link, month)})\n` + message);
+    await sendAlert(`📋 График из таблицы (${linkLabel(link, month)})\n` + message, status === "error");
   }
   return { id: link.id, status, message };
 }

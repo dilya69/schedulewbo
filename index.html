@@ -8,9 +8,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lobster&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=20261127a">
-    <link rel="stylesheet" href="css/newyear.css?v=20261110b">
-    <link rel="stylesheet" href="css/xmas-eve.css?v=20261201b">
+    <link rel="stylesheet" href="css/styles.css?v=20261205a">
+    <link rel="stylesheet" href="css/newyear.css?v=20261205a">
+    <link rel="stylesheet" href="css/xmas-eve.css?v=20261205a">
     <link rel="stylesheet" href="css/quest.css?v=20261201a">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
@@ -129,25 +129,39 @@
 
             <!-- ВКЛАДКА 4: ПРОФИЛЬ -->
             <div id="tab4" class="tab-content">
-                <div class="profile-header">
-                    <div class="profile-avatar" id="profileAvatar" onclick="App.changeAvatar()">
-                        <span id="profileAvatarEmoji">👤</span><img id="profileAvatarImg" class="ava-img" alt="" style="display:none;">
-                        <div class="edit-avatar"><i data-lucide="pencil" style="width:10px;height:10px;stroke:#fff;"></i></div>
+                <div class="profile-hero" id="profileHero">
+                    <div class="hero-bg" id="heroBg"></div>
+                    <div class="hero-tools">
+                        <button type="button" class="hero-tool" onclick="App.openThemePickerModal()"><i data-lucide="palette"></i> Тема</button>
+                        <button type="button" class="hero-tool" onclick="App.openAvatarFrameModal()"><i data-lucide="frame"></i> Рамка</button>
                     </div>
-                    <div class="profile-info">
-                        <div class="name" id="profileName">—</div>
-                        <div class="role" id="profileRole">—</div>
-                        <div class="tg-id" id="profileTgId">—</div>
-                        <div class="profile-buttons">
-                            <button class="profile-chip-btn" onclick="App.openThemePickerModal()"><i data-lucide="palette"></i> Тема</button>
-                            <button class="profile-chip-btn" onclick="App.openAvatarFrameModal()"><i data-lucide="frame"></i> Рамка</button>
-                        </div>
+                    <div class="hero-slides" id="heroSlides">
+                        <section class="hero-slide">
+                            <div class="orbit">
+                                <div class="orbit-ring"></div>
+                                <div class="orbit-rotor">
+                                    <div class="sat"><div class="sat-body"><b id="statShifts">0</b><span id="statShiftsLabel">смен</span></div></div>
+                                    <div class="sat"><div class="sat-body"><b id="statHours">0</b><span id="statHoursLabel">часов</span></div></div>
+                                    <div class="sat"><div class="sat-body sat-money"><b id="statIncome">0 ₽</b><span>доход</span></div></div>
+                                </div>
+                                <div class="profile-avatar" id="profileAvatar" onclick="App.changeAvatar()">
+                                    <span id="profileAvatarEmoji">👤</span><img id="profileAvatarImg" class="ava-img" alt="" style="display:none;">
+                                    <div class="edit-avatar"><i data-lucide="pencil" style="width:11px;height:11px;"></i></div>
+                                </div>
+                            </div>
+                            <div class="hero-name" id="profileName">—</div>
+                            <div class="hero-sub"><span id="profileRole">—</span> · <span id="profileTgId">—</span></div>
+                        </section>
+                        <section class="hero-slide">
+                            <div class="mini-title" id="miniTitle"></div>
+                            <div class="mini-cal" id="miniCal"></div>
+                            <div class="mini-info" id="miniInfo"></div>
+                        </section>
                     </div>
-                </div>
-
-                <div class="profile-stats profile-stats-2">
-                    <div class="profile-stat"><div class="number" id="statShifts">0</div><div class="label">Смен за месяц</div></div>
-                    <div class="profile-stat"><div class="number" id="statHours">0</div><div class="label">Часов</div></div>
+                    <div class="hero-dots" id="heroDots">
+                        <button type="button" class="active" onclick="App.heroSlide(0)">Профиль</button>
+                        <button type="button" onclick="App.heroSlide(1)">Мои смены</button>
+                    </div>
                 </div>
 
                 <div class="profile-income-title"><i data-lucide="wallet"></i> Доход за месяц</div>
@@ -332,7 +346,7 @@
 <script src="js/sheet-import.js?v=20261110b"></script>
 <script src="js/acceptance.js?v=20261130a"></script>
 <script src="js/pay.js?v=20261203a"></script>
-<script src="js/app.js?v=20261203a"></script>
+<script src="js/app.js?v=20261205a"></script>
 <script src="js/xmas-eve.js?v=20261201b"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
 </body>

@@ -638,45 +638,63 @@ body {
 .grant-btn { border: none; background: none; font-size: 16px; cursor: pointer; padding: 4px; opacity: 0.8; }
 .grant-btn:hover { opacity: 1; }
 
-.profile-header { display: flex; align-items: center; gap: 16px; padding: 16px; background: var(--profile-bg); border-radius: 20px; margin-bottom: 16px; transition: background 0.3s; }
+/* ---------- ПРОФИЛЬ: карточка с размытым фото, орбитой и мини-календарём ----------
+   Карточка всегда тёмная с белым текстом: так читается на любом фото и в любой теме. */
+.profile-hero { position: relative; overflow: hidden; isolation: isolate; border-radius: 24px; margin-bottom: 16px; background: #15171c; color: #fff; --frame: #8e8e93; flex-shrink: 0; }
+.hero-bg { position: absolute; inset: -40px; z-index: -2; background: radial-gradient(circle at 30% 25%, var(--frame), transparent 60%), radial-gradient(circle at 75% 80%, var(--accent), transparent 60%), #15171c; background-size: cover; background-position: center; filter: blur(26px) saturate(1.2); }
+.profile-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.5) 55%, rgba(0,0,0,.75)); }
+.hero-tools { display: flex; justify-content: space-between; padding: 12px 12px 0; }
+.hero-tool { display: inline-flex; align-items: center; gap: 5px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.12); color: #fff; font-size: 11px; font-weight: 600; padding: 6px 12px; border-radius: 20px; cursor: pointer; }
+.hero-tool svg { width: 13px; height: 13px; }
+.hero-slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.hero-slides::-webkit-scrollbar { display: none; }
+.hero-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 12px 8px; }
+
+.orbit { --r: 104px; position: relative; width: 100%; height: 286px; }
+.orbit-ring { position: absolute; left: 50%; top: 50%; width: calc(var(--r) * 2); height: calc(var(--r) * 2); transform: translate(-50%, -50%); border-radius: 50%; border: 1px dashed rgba(255,255,255,.25); }
+.orbit-rotor { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: orbit-spin 48s linear infinite; }
+.sat { position: absolute; left: 0; top: 0; width: 0; height: 0; transform: rotate(var(--a)) translateY(calc(-1 * var(--r))) rotate(calc(-1 * var(--a))); }
+.sat:nth-child(1) { --a: -60deg; }
+.sat:nth-child(2) { --a: 180deg; }
+.sat:nth-child(3) { --a: 60deg; }
+/* спутник крутится в обратную сторону, чтобы подпись всегда стояла ровно */
+.sat-body { position: absolute; display: flex; flex-direction: column; align-items: center; min-width: 66px; padding: 7px 11px; border-radius: 18px; white-space: nowrap; background: rgba(20,22,28,.72); border: 1px solid rgba(255,255,255,.2); translate: -50% -50%; animation: orbit-spin 48s linear infinite reverse; }
+.sat-body b { font-size: 16px; line-height: 1.2; }
+.sat-body span { font-size: 10px; opacity: .7; }
+.sat-money { background: #ffd166; border-color: #ffd166; color: #1c1c1e; }
+.sat-money b { font-size: 14px; }
+.sat-money span { opacity: .75; }
+@keyframes orbit-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .orbit-rotor, .sat-body { animation: none; } }
 
 .profile-avatar {
-    width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--accent-contrast);
-    display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700;
-    flex-shrink: 0; cursor: pointer; transition: 0.15s; border: 3px solid var(--card-bg);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1); position: relative;
+    position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+    width: 104px; height: 104px; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 50px; font-weight: 700;
+    cursor: pointer; transition: scale 0.15s;
 }
-
-.profile-avatar:active { transform: scale(0.95); }
+.profile-avatar:active { scale: 0.95; }
 /* фото из Telegram поверх эмодзи в кружке аватара */
 .ava-img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .employee-card .avatar { position: relative; }
-.profile-avatar .edit-avatar { position: absolute; bottom: -2px; right: -2px; background: var(--accent); color: var(--accent-contrast); border-radius: 50%; width: 20px; height: 20px; font-size: 10px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--card-bg); }
+.profile-avatar .edit-avatar { position: absolute; bottom: 2px; right: 2px; background: #fff; color: #1c1c1e; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; z-index: 2; }
 
-.profile-info { min-width: 0; }
-.profile-info .name { font-weight: 700; font-size: 17px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profile-info .role { font-size: 13px; color: var(--text-secondary); }
-.profile-info .tg-id { font-size: 12px; color: var(--text-secondary); font-family: monospace; }
+.hero-name { font-weight: 800; font-size: 24px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hero-sub { font-size: 13px; opacity: .75; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
 
-.profile-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.profile-chip-btn {
-    border: none;
-    background: var(--card-secondary);
-    color: var(--text);
-    font-size: 11px;
-    font-weight: 600;
-    padding: 5px 12px;
-    border-radius: 20px;
-    cursor: pointer;
-    transition: 0.15s;
-}
-.profile-chip-btn:active { transform: scale(0.95); }
+.mini-title { font-weight: 700; font-size: 15px; margin-bottom: 10px; }
+.mini-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; width: 100%; max-width: 340px; }
+.mini-cal .wd { text-align: center; font-size: 10px; font-weight: 600; opacity: .6; }
+.mini-day { height: 31px; border: 1px solid transparent; border-radius: 9px; background: none; color: rgba(255,255,255,.55); font-size: 12px; padding: 0; }
+.mini-day.work { background: #ffd166; color: #1c1c1e; font-weight: 800; cursor: pointer; }
+.mini-day.wait { border: 1px dashed #ffd166; color: #ffd166; cursor: pointer; }
+.mini-day.today { border-color: #fff; }
+.mini-day.selected { box-shadow: 0 0 0 2px #fff; }
+.mini-info { min-height: 44px; margin-top: 10px; font-size: 12px; line-height: 1.5; text-align: center; opacity: .9; }
 
-.profile-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
-.profile-stats.profile-stats-2 { grid-template-columns: 1fr 1fr; }
-.profile-stat { background: var(--card-secondary); border-radius: 12px; padding: 10px; text-align: center; transition: background 0.3s; }
-.profile-stat .number { font-weight: 700; font-size: 18px; color: var(--text); }
-.profile-stat .label { font-size: 10px; color: var(--text-secondary); margin-top: 2px; }
+.hero-dots { display: flex; justify-content: center; gap: 6px; padding: 4px 0 12px; }
+.hero-dots button { border: none; background: none; color: rgba(255,255,255,.6); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 20px; cursor: pointer; }
+.hero-dots button.active { background: rgba(255,255,255,.18); color: #fff; }
 
 .profile-income-title { font-weight: 600; font-size: 14px; margin-bottom: 8px; color: var(--text); }
 .profile-income-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); transition: border-color 0.3s; gap: 8px; }
@@ -1180,7 +1198,6 @@ span.chip-pending-dot { cursor: default; }
     .header { padding: 10px 14px 8px; }
     .day-cell { min-height: 62px; font-size: 10px; }
     .day-cell .name-chip { font-size: var(--chip-fs, 8px); }
-    .profile-header { flex-direction: column; text-align: center; }
     .finance-employee { flex-direction: column; align-items: stretch; gap: 6px; }
     .finance-employee .right { justify-content: flex-start; }
     .notification-settings .setting-row { flex-direction: column; align-items: stretch; }
@@ -1266,7 +1283,7 @@ span.chip-pending-dot { cursor: default; }
    ============================================================ */
 
 /* плавный переход у всех кнопок */
-button, .nav-item, .market-btn, .theme-tile, .profile-chip-btn, .collapsible-header,
+button, .nav-item, .market-btn, .theme-tile, .hero-tool, .collapsible-header,
 .add-shift-btn, .bulk-free-btn, .finance-export, .grant-btn,
 .day-cell, .chip-free, .chip-pending-dot {
     transition: filter 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
@@ -1277,7 +1294,7 @@ button:hover,
 .nav-item:hover,
 .market-btn:hover,
 .theme-tile:hover,
-.profile-chip-btn:hover,
+.hero-tool:hover,
 .collapsible-header:hover,
 .add-shift-btn:hover,
 .bulk-free-btn:hover,
@@ -1293,7 +1310,7 @@ button:active,
 .nav-item:active,
 .market-btn:active,
 .theme-tile:active,
-.profile-chip-btn:active,
+.hero-tool:active,
 .collapsible-header:active,
 .add-shift-btn:active,
 .bulk-free-btn:active,

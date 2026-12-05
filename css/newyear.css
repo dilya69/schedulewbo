@@ -415,10 +415,8 @@ body.theme-ny-night .finance-summary {
 body[class*="theme-ny-"] .finance-summary .total-label,
 body[class*="theme-ny-"] .finance-summary .total-sub { opacity: 0.9; }
 
-body[class*="theme-ny-"] .profile-chip-btn { border: 1px solid var(--border); background: var(--card-bg); }
 
 /* карточки */
-body[class*="theme-ny-"] .profile-stat,
 body[class*="theme-ny-"] .notification-settings,
 body[class*="theme-ny-"] .my-shift-card,
 body[class*="theme-ny-"] .employee-card,
@@ -427,48 +425,16 @@ body[class*="theme-ny-"] .finance-employee { border: 1px solid var(--border); }
 /* ============================================================
    ПРОФИЛЬ: подарочная бумага, лента, шапка Деда Мороза на фото
    ============================================================ */
-body[class*="theme-ny-"] .profile-header {
-    position: relative;
-    overflow: hidden;
-    background: var(--ny-paper) 0 0 / 60px 60px, var(--ny-paper-bg);
-    border: 1px solid var(--border);
-}
-/* вертикальная ленточка за фотографией */
-body[class*="theme-ny-"] .profile-header::before {
-    content: "";
-    position: absolute;
-    top: 0; bottom: 0;
-    left: 33px;
-    width: 30px;
-    background:
-        linear-gradient(90deg, rgba(255, 255, 255, 0.55) 0 2px, transparent 2px calc(100% - 2px), rgba(255, 255, 255, 0.55) calc(100% - 2px)),
-        linear-gradient(90deg, #b3203a, #e4384d 50%, #b3203a);
-    box-shadow: 0 0 10px rgba(0, 0, 0, 0.18);
-    pointer-events: none;
-}
-@media (max-width: 420px) {
-    body[class*="theme-ny-"] .profile-header::before { left: 50%; transform: translateX(-50%); }
-}
-body[class*="theme-ny-"] .profile-avatar { z-index: 1; border-color: #fff; }
-body.theme-ny-night .profile-avatar { border-color: #dfe8ff; }
+body[class*="theme-ny-"] .profile-hero { border: 1px solid var(--border); }
 body[class*="theme-ny-"] .profile-avatar::after {
     content: "";
     position: absolute;
-    top: -19px; left: -10px;
-    width: 46px; height: 41px;
+    top: -22px; left: -8px;
+    width: 64px; height: 57px;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='36' viewBox='0 0 40 36'%3E %3Cpath d='M6 27 C6.5 14 14 5.5 25 5.5 C30 5.5 33.5 8.5 35 12 C30.5 10.5 26.5 12.5 24.5 17 C23 21 22.8 24 23.5 27 Z' fill='%23d3293d' stroke='%239f1a2d' stroke-width='.8'/%3E %3Crect x='2.5' y='24' width='34' height='9' rx='4.5' fill='%23fff' stroke='%23d7dde8' stroke-width='.9'/%3E %3Ccircle cx='35.5' cy='12.5' r='4.6' fill='%23fff' stroke='%23d7dde8' stroke-width='.9'/%3E %3C/svg%3E") center/contain no-repeat;
     transform: rotate(-14deg);
     pointer-events: none;
     z-index: 3;
-}
-body[class*="theme-ny-"] .profile-info {
-    position: relative;
-    z-index: 1;
-    flex: 1;
-    padding: 8px 12px;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--card-bg) 92%, transparent);
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.10);
 }
 
 /* маленькие шапки на аватарках сотрудников */

@@ -31,10 +31,10 @@ body.theme-xmas-eve .header-badge { background: linear-gradient(135deg, #a81a37,
 @keyframes xmas-blink { from { opacity: .25; } to { opacity: 1; } }
 
 /* кремовые «открытки» поверх ели */
+body.theme-xmas-eve .profile-hero { border: 1px solid #d9b56a; box-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
 body.theme-xmas-eve .month-nav,
 body.theme-xmas-eve .today-summary,
-body.theme-xmas-eve .market-switcher,
-body.theme-xmas-eve .profile-header {
+body.theme-xmas-eve .market-switcher {
     background: rgba(20, 42, 30, .96);
     border: 1px solid #d9b56a;
     border-radius: 16px;

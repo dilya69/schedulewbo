@@ -1913,6 +1913,69 @@ const App = (() => {
   }
 
   // ---------------- ПРОФИЛЬ ----------------
+  // Фон карточки профиля — то же фото, размытое. Нет фото — остаётся градиент из CSS (цвет рамки и темы).
+  function paintHeroBg(photo) {
+    const bg = document.getElementById("heroBg");
+    if (bg) bg.style.backgroundImage = photo ? `url(${JSON.stringify(photo)})` : "";
+  }
+
+  const plural = (n, one, few, many) => {
+    const a = n % 10, b = n % 100;
+    return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
+  };
+
+  // Мини-календарь «Мои смены» (второй слайд карточки): весь открытый месяц, тап по дню — подробности.
+  function renderMiniCalendar() {
+    const grid = document.getElementById("miniCal");
+    if (!grid) return;
+    const me = state.employee.id;
+    const days = new Date(state.year, state.month + 1, 0).getDate();
+    const offset = (new Date(state.year, state.month, 1).getDay() + 6) % 7;
+    const now = new Date();
+    const todayStr = dateStrFor(now.getFullYear(), now.getMonth(), now.getDate());
+    const mine = new Set(state.shifts.filter((s) => s.employee_id === me).map((s) => s.shift_date));
+    const waiting = new Set(myRequestsForMonth().map((r) => r.shifts.shift_date));
+    if (state.miniDay && !mine.has(state.miniDay) && !waiting.has(state.miniDay)) state.miniDay = null;
+
+    let html = WD_SHORT.map((w) => `<div class="wd">${w}</div>`).join("") + "<div></div>".repeat(offset);
+    for (let d = 1; d <= days; d++) {
+      const date = dateStrFor(state.year, state.month, d);
+      const kind = mine.has(date) ? "work" : waiting.has(date) ? "wait" : "";
+      const cls = ["mini-day", kind, date === todayStr ? "today" : "", date === state.miniDay ? "selected" : ""].filter(Boolean).join(" ");
+      html += `<button type="button" class="${cls}" ${kind ? `onclick="App.pickMiniDay('${date}')"` : "disabled"}>${d}</button>`;
+    }
+    grid.innerHTML = html;
+    document.getElementById("miniTitle").textContent = `${MONTHS[state.month]} ${state.year}`;
+
+    const line = (pvzName, time, tail) => `<div><b>${escapeHtml(pvzName || "—")}</b> · ${time} · ${tail}</div>`;
+    let info = mine.size || waiting.size ? "Нажмите на отмеченный день" : "В этом месяце смен пока нет";
+    if (state.miniDay) {
+      const done = state.shifts.filter((s) => s.employee_id === me && s.shift_date === state.miniDay).map((s) => {
+        const pvz = state.pvz.find((p) => p.id === s.pvz_id);
+        return line(pvz?.name, shiftTimeLabel(s), fmtRub(shiftAmount(s, pvz)));
+      });
+      const asked = myRequestsForMonth().filter((r) => r.shifts.shift_date === state.miniDay).map((r) =>
+        line(r.shifts.pvz?.name, `${(r.requested_start_time || r.shifts.start_time).slice(0,5)}–${(r.requested_end_time || r.shifts.end_time).slice(0,5)}`, "заявка"));
+      info = `<div>${fmtDMYW(state.miniDay)}</div>` + done.concat(asked).join("");
+    }
+    document.getElementById("miniInfo").innerHTML = info;
+  }
+
+  function pickMiniDay(date) {
+    state.miniDay = state.miniDay === date ? null : date;
+    renderMiniCalendar();
+  }
+
+  function heroSlide(i) {
+    const box = document.getElementById("heroSlides");
+    box.scrollTo({ left: i * box.clientWidth, behavior: "smooth" });
+  }
+
+  document.getElementById("heroSlides")?.addEventListener("scroll", (ev) => {
+    const i = Math.round(ev.target.scrollLeft / (ev.target.clientWidth || 1));
+    document.querySelectorAll("#heroDots button").forEach((b, n) => b.classList.toggle("active", n === i));
+  }, { passive: true });
+
   function paintProfileAvatar() {
     const e = state.employee;
     const emojiEl = document.getElementById("profileAvatarEmoji");
@@ -1920,8 +1983,9 @@ const App = (() => {
     if (emojiEl) emojiEl.textContent = e.avatar_emoji || "👤";
     if (imgEl) {
       const photo = tgPhotoOf(e);
+      paintHeroBg(photo);
       if (photo) {
-        imgEl.onerror = () => { imgEl.style.display = "none"; };
+        imgEl.onerror = () => { imgEl.style.display = "none"; paintHeroBg(null); };
         imgEl.referrerPolicy = "no-referrer";
         imgEl.src = photo;
         imgEl.style.display = "block";
@@ -1937,7 +2001,9 @@ const App = (() => {
     const avatarEl = document.getElementById("profileAvatar");
     if (avatarEl) {
       paintProfileAvatar();
-      avatarEl.style.boxShadow = `0 0 0 3px ${e.avatar_frame || DEFAULT_FRAME_COLOR}`;
+      const frame = e.avatar_frame || DEFAULT_FRAME_COLOR;
+      avatarEl.style.boxShadow = `0 0 0 4px ${frame}`;
+      document.getElementById("profileHero").style.setProperty("--frame", frame);
     }
     const nameEl = document.getElementById("profileName");
     if (nameEl) nameEl.textContent = e.full_name;
@@ -1945,12 +2011,15 @@ const App = (() => {
     if (roleEl) roleEl.textContent = e.position || "Сотрудник";
     const tgEl = document.getElementById("profileTgId");
     if (tgEl) tgEl.textContent = e.tg_username ? `@${e.tg_username}` : `${e.tg_id}`;
+    renderMiniCalendar();
     if (state.demo) return;
 
     const myShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, state.payPeriod));
     document.getElementById("statShifts").textContent = myShifts.length;
     const totalHours = myShifts.reduce((sum, s) => sum + hoursBetween(s.start_time, s.end_time), 0);
     document.getElementById("statHours").textContent = Math.round(totalHours);
+    document.getElementById("statShiftsLabel").textContent = plural(myShifts.length, "смена", "смены", "смен");
+    document.getElementById("statHoursLabel").textContent = plural(Math.round(totalHours), "час", "часа", "часов");
 
     const incomeContainer = document.getElementById("incomeContainer");
     let total = 0;
@@ -1999,6 +2068,7 @@ const App = (() => {
 
     incomeContainer.innerHTML = periodToggleHtml() + (rows.join("") || `<div class="center-msg">Пока нет данных за выбранный период</div>`);
     document.getElementById("profileTotal").textContent = fmtRub(total);
+    document.getElementById("statIncome").textContent = fmtRub(total);
 
     if (state.notif) {
       document.getElementById("remindMinutes").value = state.notif.remind_minutes ?? 120;
@@ -3284,7 +3354,7 @@ const App = (() => {
     _filterEmpPicker, _selectEmp,
     filterEmployees, setEmpFilter, openAddEmployeeModal, openEditEmployeeModal, callEmployee, openDeleteEmployeeModal, hardDeleteNow, exportEmployeeHistory,
     openEmployeeScheduleModal, grantAccess, openChat, toggleEmpCard,
-    changeAvatar, _pickAvatar, _pickTelegramPhoto, openAvatarFrameModal, _pickFrameColor, saveNotificationSettings,
+    heroSlide, pickMiniDay, changeAvatar, _pickAvatar, _pickTelegramPhoto, openAvatarFrameModal, _pickFrameColor, saveNotificationSettings,
     openPvzRateModal,
     openBonusFineModal, deleteBonusFine, openAllowanceModal, deleteAllowanceConfirm, openAddPvzModal, deletePvzConfirm, bulkFreeMonthConfirm,
     openSyncModal, _syncRunNow, _syncAdd, _syncToggle, _syncDelete, openImportModal, _importPick, _importSetPvz, _importSetEmp, _importApply,

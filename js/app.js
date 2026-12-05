@@ -1569,8 +1569,8 @@ const App = (() => {
     }).map((m) => ({ shift: m, emp: state.employees.find((e) => e.id === m.employee_id) })).filter((x) => x.emp);
     if (!list.length) return `<div class="ns-mates">в этот день вы без напарника</div>`;
     const avatars = list.slice(0, 3).map(({ emp }) =>
-      `<span class="ns-ava" style="background:${colorForName(emp.full_name)}">${avatarInnerHtml(emp, emp.avatar_emoji || emp.full_name[0] || "?")}</span>`).join("");
-    const names = list.map(({ emp, shift }) => `${escapeHtml(emp.full_name)} (${shiftTimeLabel(shift)})`).join(", ");
+      `<button type="button" class="ns-ava" style="background:${colorForName(emp.full_name)}" onclick="App.goToEmployee('${emp.id}')" aria-label="${escapeHtml(emp.full_name)}">${avatarInnerHtml(emp, emp.avatar_emoji || emp.full_name[0] || "?")}</button>`).join("");
+    const names = list.map(({ emp, shift }) => `<button type="button" class="ns-link" onclick="App.goToEmployee('${emp.id}')">${escapeHtml(emp.full_name)}</button> (${shiftTimeLabel(shift)})`).join(", ");
     return `<div class="ns-mates">${avatars}<span class="ns-names">вместе с вами: ${names}</span></div>`;
   }
 
@@ -2005,7 +2005,12 @@ const App = (() => {
   // ---------------- КАРТОЧКА СОТРУДНИКА ----------------
   // Открывается по нажатию на человека: размытое фото, орбита (смены, часы, следующая смена), свайп на календарь.
   // Деньги и админские кнопки — только в админском режиме.
-  let card = null; // { id, miniDay }
+  let card = null; // { id, miniDay, month: { year, month, shifts }, next }
+
+  function goToEmployee(id) {
+    switchTab("tab3");
+    openEmpCard(id);
+  }
 
   function openEmpCard(id) {
     const e = state.employees.find((x) => x.id === id);
@@ -2018,11 +2023,11 @@ const App = (() => {
     const frame = e.avatar_frame || DEFAULT_FRAME_COLOR;
     const shifts = state.shifts.filter((s) => s.employee_id === id);
     const hours = Math.round(shifts.reduce((sum, s) => sum + hoursBetween(s.start_time, s.end_time), 0));
-    const sat = (value, label, cls = "", ids = "") => `<div class="sat"><div class="sat-body ${cls}"><b ${ids}>${value}</b><span>${label}</span></div></div>`;
+    const sat = (value, label) => `<div class="sat"><div class="sat-body"><b>${value}</b><span>${label}</span></div></div>`;
     const orbit = boss ? "" : `<div class="orbit-ring"></div><div class="orbit-rotor">
         ${sat(shifts.length, plural(shifts.length, "смена", "смены", "смен"))}
         ${sat(hours, plural(hours, "час", "часа", "часов"))}
-        ${sat("…", "след. смена", "sat-money", 'id="ecNext"')}
+        <div class="sat"><button type="button" class="sat-body sat-money" id="ecNextBtn" onclick="App.showCardNext()" disabled><b id="ecNext">…</b><span>след. смена</span></button></div>
       </div>`;
     const actions = [
       canCall ? `<button type="button" class="ec-btn" onclick="App.callEmployee('${e.id}')"><i data-lucide="phone"></i> Позвонить</button>` : "",
@@ -2051,7 +2056,7 @@ const App = (() => {
       </div>` : "";
 
     openModal("", "", null); // сбрасывает прошлую карточку
-    card = { id, miniDay: null };
+    card = { id, miniDay: null, month: { year: state.year, month: state.month, shifts: state.shifts }, next: null };
     const box = document.getElementById("modalBox");
     box.classList.add("emp-box");
     box.innerHTML = `
@@ -2086,6 +2091,8 @@ const App = (() => {
     const today = list.find((s) => s.shift_date === ShiftClock.today());
     const later = list.find((s) => s.shift_date !== ShiftClock.today());
     next.textContent = later ? dayShort(later.shift_date) : failed ? "—" : "нет";
+    card.next = later || null;
+    document.getElementById("ecNextBtn").disabled = !later;
     let text = "";
     if (today) {
       const st = ShiftClock.state(today).phase;
@@ -2099,8 +2106,26 @@ const App = (() => {
     const admin = state.employee.is_admin && state.isAdminView;
     renderMiniCalendar({
       prefix: "ecMini", employeeId: card.id, selected: card.miniDay, showMoney: admin,
-      onPick: "App.pickCardDay", requests: [],
+      onPick: "App.pickCardDay", requests: [], ...card.month,
     });
+  }
+
+  // Нажали «след. смена»: переходим на календарь карточки и выделяем этот день (если он в другом месяце — грузим тот месяц)
+  async function showCardNext() {
+    const mine = card;
+    const date = mine?.next?.shift_date;
+    if (!date) return;
+    const [y, m] = date.split("-").map(Number);
+    if (mine.month.year !== y || mine.month.month !== m - 1) {
+      let shifts;
+      try { shifts = await Api.getShiftsForMonth(y, m - 1); }
+      catch (e) { toast("🚫 " + e.message); return; }
+      if (card !== mine) return;
+      mine.month = { year: y, month: m - 1, shifts };
+    }
+    mine.miniDay = date;
+    renderCardCalendar();
+    slideTo(document.getElementById("ecSlides"), 1);
   }
 
   function pickCardDay(date) {
@@ -2128,30 +2153,30 @@ const App = (() => {
   };
 
   // Мини-календарь (второй слайд карточек профиля и сотрудника): весь открытый месяц, тап по дню — подробности.
-  function renderMiniCalendar({ prefix, employeeId, selected, showMoney, onPick, requests }) {
+  function renderMiniCalendar({ prefix, employeeId, selected, showMoney, onPick, requests, year = state.year, month = state.month, shifts = state.shifts }) {
     const grid = document.getElementById(`${prefix}Cal`);
     if (!grid) return;
-    const days = new Date(state.year, state.month + 1, 0).getDate();
-    const offset = (new Date(state.year, state.month, 1).getDay() + 6) % 7;
+    const days = new Date(year, month + 1, 0).getDate();
+    const offset = (new Date(year, month, 1).getDay() + 6) % 7;
     const now = new Date();
     const todayStr = dateStrFor(now.getFullYear(), now.getMonth(), now.getDate());
-    const mine = new Set(state.shifts.filter((s) => s.employee_id === employeeId).map((s) => s.shift_date));
+    const mine = new Set(shifts.filter((s) => s.employee_id === employeeId).map((s) => s.shift_date));
     const waiting = new Set(requests.map((r) => r.shifts.shift_date));
 
     let html = WD_SHORT.map((w) => `<div class="wd">${w}</div>`).join("") + "<div></div>".repeat(offset);
     for (let d = 1; d <= days; d++) {
-      const date = dateStrFor(state.year, state.month, d);
+      const date = dateStrFor(year, month, d);
       const kind = mine.has(date) ? "work" : waiting.has(date) ? "wait" : "";
       const cls = ["mini-day", kind, date === todayStr ? "today" : "", date === selected ? "selected" : ""].filter(Boolean).join(" ");
       html += `<button type="button" class="${cls}" ${kind ? `onclick="${onPick}('${date}')"` : "disabled"}>${d}</button>`;
     }
     grid.innerHTML = html;
-    document.getElementById(`${prefix}Title`).textContent = `${MONTHS[state.month]} ${state.year}`;
+    document.getElementById(`${prefix}Title`).textContent = `${MONTHS[month]} ${year}`;
 
     const line = (pvzName, time, tail) => `<div><b>${escapeHtml(pvzName || "—")}</b> · ${time}${tail ? ` · ${tail}` : ""}</div>`;
     let info = mine.size || waiting.size ? "Нажмите на отмеченный день" : "В этом месяце смен пока нет";
     if (selected && (mine.has(selected) || waiting.has(selected))) {
-      const done = state.shifts.filter((s) => s.employee_id === employeeId && s.shift_date === selected).map((s) => {
+      const done = shifts.filter((s) => s.employee_id === employeeId && s.shift_date === selected).map((s) => {
         const pvz = state.pvz.find((p) => p.id === s.pvz_id);
         return line(pvz?.name, shiftTimeLabel(s), showMoney ? fmtRub(shiftAmount(s, pvz)) : "");
       });
@@ -3581,7 +3606,7 @@ const App = (() => {
     openShiftRequestsModal, approveRequest, rejectRequest, rejectAllRequests,
     _filterEmpPicker, _selectEmp,
     filterEmployees, setEmpFilter, openAddEmployeeModal, openEditEmployeeModal, callEmployee, openDeleteEmployeeModal, hardDeleteNow, exportEmployeeHistory,
-    openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay,
+    openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay, goToEmployee, showCardNext,
     heroSlide, pickMiniDay, changeAvatar, _pickAvatar, _pickTelegramPhoto, openAvatarFrameModal, _pickFrameColor, saveNotificationSettings,
     openPvzRateModal,
     openBonusFineModal, deleteBonusFine, openAllowanceModal, deleteAllowanceConfirm, openAddPvzModal, deletePvzConfirm, bulkFreeMonthConfirm,

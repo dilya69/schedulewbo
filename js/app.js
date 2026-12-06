@@ -111,7 +111,7 @@ const App = (() => {
       }
       applyAdminClass();
       switchTab("tab1");
-      if (CAL_SMART_START_TG_IDS.includes(state.employee.tg_id)) switchMarket(applyCalendarDefaults());
+      if (!state.employee.is_admin) switchMarket(applyCalendarDefaults());
       else renderCalendar();
       renderWishes();
       renderRequests();
@@ -563,10 +563,7 @@ const App = (() => {
     if (adminLabel) adminLabel.textContent = `${MONTHS[state.month]} ${state.year}`;
   }
 
-  // Умный старт календаря пока включён только тестовым пользователям (tg_id); остальные видят как раньше.
-  // Когда проверим — убрать список и вызывать applyCalendarDefaults() всем.
-  const CAL_SMART_START_TG_IDS = [961963635];
-
+  // Умный старт — только для сотрудников; админы и начальники видят календарь как раньше (всё развёрнуто).
   // Стартовое состояние календаря: все карточки ПВЗ свёрнуты, раскрыты только «мои» —
   // где у человека смена сегодня и где ближайшая. Возвращает площадку для открытой вкладки:
   // сегодняшняя смена главнее ближайшей; нет будущих смен — где больше смен в месяце; иначе WB.

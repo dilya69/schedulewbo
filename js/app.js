@@ -901,10 +901,13 @@ const App = (() => {
         </header>
         ${stats ? `<div class="pc-stats">${stats}</div>` : ""}
         <div class="pc-body">
-          <div class="pc-scroll" data-pvz="${pvz.id}"><div class="pc-cols">
-            <div class="pc-wd">${WD_SHORT.map((w) => `<span>${w}</span>`).join("")}</div>
-            <div class="pc-grid">${cells}</div>
-          </div></div>
+          <div class="pc-scrollwrap">
+            <div class="pc-scroll" data-pvz="${pvz.id}"><div class="pc-cols">
+              <div class="pc-wd">${WD_SHORT.map((w) => `<span>${w}</span>`).join("")}</div>
+              <div class="pc-grid">${cells}</div>
+            </div></div>
+            <span class="pc-more-arrow" aria-hidden="true"><i data-lucide="chevron-right"></i></span>
+          </div>
           <div class="pc-foot"><span>Закрыто людьми</span><div class="pc-bar"><span style="width:${pct}%"></span></div><span>${closedDays} из ${daysInMonth}</span></div>
         </div>
       </section>`;

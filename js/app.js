@@ -111,7 +111,8 @@ const App = (() => {
       }
       applyAdminClass();
       switchTab("tab1");
-      renderCalendar();
+      if (CAL_SMART_START_TG_IDS.includes(state.employee.tg_id)) switchMarket(applyCalendarDefaults());
+      else renderCalendar();
       renderWishes();
       renderRequests();
       refreshIcons();
@@ -562,6 +563,29 @@ const App = (() => {
     if (adminLabel) adminLabel.textContent = `${MONTHS[state.month]} ${state.year}`;
   }
 
+  // Умный старт календаря пока включён только тестовым пользователям (tg_id); остальные видят как раньше.
+  // Когда проверим — убрать список и вызывать applyCalendarDefaults() всем.
+  const CAL_SMART_START_TG_IDS = [961963635];
+
+  // Стартовое состояние календаря: все карточки ПВЗ свёрнуты, раскрыты только «мои» —
+  // где у человека смена сегодня и где ближайшая. Возвращает площадку для открытой вкладки:
+  // сегодняшняя смена главнее ближайшей; нет будущих смен — где больше смен в месяце; иначе WB.
+  function applyCalendarDefaults() {
+    const mp = new Map(state.pvz.map((p) => [p.id, p.marketplace === "ozon" ? "ozon" : "wb"]));
+    const today = ShiftClock.today();
+    const mine = state.shifts.filter((s) => s.employee_id === state.employee.id && mp.has(s.pvz_id));
+    const todayShifts = mine.filter((s) => s.shift_date === today);
+    const nearest = (state.next?.list || []).find((s) => mp.has(s.pvz_id));
+
+    state.pvz.forEach((p) => { state.calFolded[p.id] = true; });
+    [...todayShifts, nearest].filter(Boolean).forEach((s) => { state.calFolded[s.pvz_id] = false; });
+
+    const lead = todayShifts[0] || nearest;
+    if (lead) return mp.get(lead.pvz_id);
+    const ozon = mine.filter((s) => mp.get(s.pvz_id) === "ozon").length;
+    return ozon > mine.length - ozon ? "ozon" : "wb";
+  }
+
   function switchMarket(market) {
     clearSpot();
     state.market = market;
@@ -583,7 +607,7 @@ const App = (() => {
     const delta = (y - state.year) * 12 + (m - 1 - state.month);
     if (delta) await changeMonth(delta);
     if (state.year !== y || state.month !== m - 1) return; // пока грузили, перелистнули дальше
-    if (pvz) switchMarket(pvz.marketplace);
+    if (pvz) { state.calFolded[pvz.id] = false; switchMarket(pvz.marketplace); }
     state.spot = {
       date: shift.shift_date, pvzId: shift.pvz_id,
       text: `<b>${escapeHtml(fullName(emp))}</b>: ${dayLabel(shift.shift_date)}<br>${escapeHtml(pvz?.name || "—")} · ${shiftTimeLabel(shift)}`,

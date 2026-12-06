@@ -44,7 +44,7 @@ body.theme-xmas-eve .market-switcher {
 body.theme-xmas-eve #calendarContainer { padding: 8px; }
 body.theme-xmas-eve .month-label { font-family: "Lobster", "Segoe Script", cursive; font-weight: 400; font-size: 19px; color: #ffe9b0; }
 body.theme-xmas-eve .market-switcher { padding: 4px; }
-body.theme-xmas-eve .day-cell.today { box-shadow: 0 0 0 2px #d9a441, 0 0 12px 3px rgba(255, 190, 70, .7); }
+body.theme-xmas-eve .pc-day.today { box-shadow: 0 0 0 2px #d9a441, 0 0 12px 3px rgba(255, 190, 70, .7); }
 body.theme-xmas-eve .bottom-nav { background: #10231a; border-top: 2px solid #d9b56a; }
 body.theme-xmas-eve .nav-item.active { color: #ffe9b0; background: rgba(142, 23, 48, .75); }
 
@@ -76,46 +76,48 @@ body.theme-xmas-eve .main-content::after { content: ""; position: absolute; left
 /* ===== адвент-календарь ===== */
 body.theme-xmas-eve #calendarContainer { background: none; border: 0; box-shadow: none; padding: 0; }
 body.theme-xmas-eve .calendar-wrapper { background: none; padding: 0; }
-body.theme-xmas-eve .pzv-block {
+body.theme-xmas-eve .pc-card {
     position: relative; padding: 24px 8px 10px; margin: 6px 0 14px;
     background: radial-gradient(circle at 50% 0, #a3203b, #6d0f26 55%, #45071a) !important;
     border: 2px solid #e3bd6a !important; border-radius: 20px;
     box-shadow: inset 0 0 0 3px #5a0b1f, inset 0 0 0 4px rgba(227, 189, 106, .6), 0 10px 24px rgba(0, 0, 0, .55);
 }
-body.theme-xmas-eve .pzv-block::before { content: ""; position: absolute; left: 14px; right: 14px; top: -3px; height: 16px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2760%27%20height%3D%2716%27%20viewBox%3D%270%200%2060%2016%27%20%3E%3Cpath%20d%3D%27M0%200H60V6C56%206%2056%2013%2052%2013S48%207%2043%207%2038%2010%2033%2010%2028%205%2023%206%2019%2015%2014%2015%2010%207%206%207%202%209%200%206Z%27%20fill%3D%27%23fff%27/%3E%3C/svg%3E") repeat-x 0 0 / 60px 16px; pointer-events: none; }
-body.theme-xmas-eve .pzv-title { color: #ffe9b0 !important; font-family: "Lobster", "Segoe Script", cursive; font-weight: 400; font-size: 18px; padding: 0 6px; align-items: center; text-shadow: 0 0 10px rgba(255, 190, 80, .6); }
-body.theme-xmas-eve .pzv-title span:last-child { color: #f4dca6; border: 1px solid #e3bd6a; border-radius: 20px; padding: 1px 8px; font-family: sans-serif; }
-body.theme-xmas-eve .weekdays { color: #f4dca6; font-size: 10px; margin-bottom: 5px; padding: 4px 0; border-bottom: 1px dashed rgba(227, 189, 106, .55); }
-body.theme-xmas-eve .weekdays span:nth-child(n+6) { color: #ff9aa5; }
-body.theme-xmas-eve .days-grid { gap: 4px; }
-body.theme-xmas-eve .day-cell { position: relative; background: linear-gradient(180deg, #fffaf0, #f4e3c0); border: 1px solid #d9b56a; border-radius: 10px; color: #7a1129; font-family: Georgia, serif; font-size: 13px; font-weight: 700; box-shadow: 0 2px 4px rgba(0, 0, 0, .35); padding-bottom: 3px; }
-body.theme-xmas-eve .day-cell.empty { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%20%3E%3Cpath%20d%3D%27M12%204v16M5%208l14%208M5%2016l14-8%27%20stroke%3D%27%23f4dca6%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20opacity%3D%27.4%27/%3E%3C/svg%3E") center / 22px no-repeat; border-color: transparent; box-shadow: none; }
+body.theme-xmas-eve .pc-card::before { content: ""; position: absolute; left: 14px; right: 14px; top: -3px; height: 16px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2760%27%20height%3D%2716%27%20viewBox%3D%270%200%2060%2016%27%20%3E%3Cpath%20d%3D%27M0%200H60V6C56%206%2056%2013%2052%2013S48%207%2043%207%2038%2010%2033%2010%2028%205%2023%206%2019%2015%2014%2015%2010%207%206%207%202%209%200%206Z%27%20fill%3D%27%23fff%27/%3E%3C/svg%3E") repeat-x 0 0 / 60px 16px; pointer-events: none; }
+body.theme-xmas-eve .pc-name { color: #ffe9b0 !important; font-family: "Lobster", "Segoe Script", cursive; font-weight: 400; font-size: 18px; padding: 0 6px; align-items: center; text-shadow: 0 0 10px rgba(255, 190, 80, .6); }
+body.theme-xmas-eve .pc-head .ns-chip:not(.pc-gold) { color: #f4dca6; border: 1px solid #e3bd6a; border-radius: 20px; padding: 1px 8px; font-family: sans-serif; }
+body.theme-xmas-eve .pc-wd { color: #f4dca6; font-size: 10px; margin-bottom: 5px; padding: 4px 0; border-bottom: 1px dashed rgba(227, 189, 106, .55); }
+body.theme-xmas-eve .pc-wd span:nth-child(n+6) { color: #ff9aa5; }
+body.theme-xmas-eve .pc-grid { gap: 4px; }
+body.theme-xmas-eve .pc-day { position: relative; background: linear-gradient(180deg, #fffaf0, #f4e3c0); border: 1px solid #d9b56a; border-radius: 10px; color: #7a1129; font-family: Georgia, serif; font-size: 13px; font-weight: 700; box-shadow: 0 2px 4px rgba(0, 0, 0, .35); padding-bottom: 3px; }
+body.theme-xmas-eve .pc-day.empty { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%20%3E%3Cpath%20d%3D%27M12%204v16M5%208l14%208M5%2016l14-8%27%20stroke%3D%27%23f4dca6%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20opacity%3D%27.4%27/%3E%3C/svg%3E") center / 22px no-repeat; border-color: transparent; box-shadow: none; }
 /* день со сменой — подарок с лентой и бантом */
-body.theme-xmas-eve .day-cell:has(.name-chip) { background: linear-gradient(180deg, #2f8f5d, #17603c); color: #fff4dc; border-color: #ffd36a; }
-body.theme-xmas-eve .day-cell .chip-row { position: relative; z-index: 1; padding: 0 2px; }
-body.theme-xmas-eve .day-cell .name-chip { border: 1px solid rgba(255, 255, 255, .85); border-radius: 6px; font-family: sans-serif; }
-body.theme-xmas-eve .day-cell.today { border: 2px solid #ffd36a; animation: xmas-today 1.6s ease-in-out infinite alternate; }
-body.theme-xmas-eve .day-cell.today::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 22px; height: 22px; transform: translateX(-50%); background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%20%3E%3Cpath%20d%3D%27M12%201l3.2%207%207.600.8-5.700%205.200%201.600%207.600L12%2017.700%205.300%2021.600l1.600-7.600L1.200%208.800%208.800%208z%27%20fill%3D%27%23ffcc33%27%20stroke%3D%27%23a8710f%27%20stroke-width%3D%271%27/%3E%3C/svg%3E") center / contain no-repeat; }
+body.theme-xmas-eve .pc-day:has(.name-chip) { background: linear-gradient(180deg, #2f8f5d, #17603c); color: #fff4dc; border-color: #ffd36a; }
+body.theme-xmas-eve .pc-day.today { border: 2px solid #ffd36a; animation: xmas-today 1.6s ease-in-out infinite alternate; }
+body.theme-xmas-eve .pc-day.today::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 22px; height: 22px; transform: translateX(-50%); background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%20%3E%3Cpath%20d%3D%27M12%201l3.2%207%207.600.8-5.700%205.200%201.600%207.600L12%2017.700%205.300%2021.600l1.600-7.600L1.200%208.800%208.800%208z%27%20fill%3D%27%23ffcc33%27%20stroke%3D%27%23a8710f%27%20stroke-width%3D%271%27/%3E%3C/svg%3E") center / contain no-repeat; }
 @keyframes xmas-today { from { box-shadow: 0 0 3px 1px rgba(255, 200, 80, .5); } to { box-shadow: 0 0 14px 5px rgba(255, 200, 80, .95); } }
 
 body.theme-xmas-eve .market-btn { font-size: 13px; }
 body.theme-xmas-eve .month-nav { position: relative; }
 body.theme-xmas-eve .month-label::before, body.theme-xmas-eve .month-label::after { content: ""; display: inline-block; width: 18px; height: 18px; margin: 0 8px; vertical-align: -2px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%20%3E%3Cpath%20d%3D%27M12%201L6%209h3l-5%206h4l-5%206h18l-5-6h4l-5-6h3z%27%20fill%3D%27%231f7a4d%27/%3E%3Crect%20x%3D%2710%27%20y%3D%2721%27%20width%3D%274%27%20height%3D%273%27%20fill%3D%27%236b4423%27/%3E%3Ccircle%20cx%3D%2710%27%20cy%3D%2711%27%20r%3D%271.4%27%20fill%3D%27%23ff4d5e%27/%3E%3Ccircle%20cx%3D%2714%27%20cy%3D%2716%27%20r%3D%271.4%27%20fill%3D%27%23ffd24a%27/%3E%3Ccircle%20cx%3D%279%27%20cy%3D%2718%27%20r%3D%271.4%27%20fill%3D%27%235bb8ff%27/%3E%3C/svg%3E") center / contain no-repeat; }
 body.theme-xmas-eve .nav-item svg.lucide { width: 25px; height: 25px; }
-body.theme-xmas-eve .pzv-block::before { border-radius: 12px 12px 0 0; left: 18px; right: 18px; }
+body.theme-xmas-eve .pc-card::before { border-radius: 12px 12px 0 0; left: 18px; right: 18px; }
 
 /* имена должны помещаться в клетку */
-body.theme-xmas-eve .pzv-block { padding-left: 3px; padding-right: 3px; box-shadow: 0 10px 24px rgba(0, 0, 0, .55); }
-body.theme-xmas-eve .days-grid { gap: 2px; }
-body.theme-xmas-eve .day-cell { border-radius: 7px; padding-left: 0; padding-right: 0; }
-body.theme-xmas-eve .day-cell .chip-row { padding: 0; }
-body.theme-xmas-eve .day-cell .name-chip { border: 0; border-radius: 4px; padding: 1px 0; letter-spacing: -.2px; text-overflow: clip; white-space: nowrap; overflow: hidden; }
+body.theme-xmas-eve .pc-card { padding-left: 3px; padding-right: 3px; box-shadow: 0 10px 24px rgba(0, 0, 0, .55); }
+body.theme-xmas-eve .pc-grid { gap: 2px; }
+body.theme-xmas-eve .pc-day { border-radius: 7px; padding-left: 0; padding-right: 0; }
 body.theme-xmas-eve .market-btn:not([class*="active-"]) { color: var(--text-secondary); }
-body.theme-xmas-eve .admin-panel { background: rgba(0, 0, 0, .3); }
 body.theme-xmas-eve .tab-content [style*="var(--text-secondary)"] { text-shadow: 0 1px 3px #000; }
 /* плашки разделов и «Итого» — бордовые */
 body.theme-xmas-eve .collapsible-header, body.theme-xmas-eve .profile-total { background: linear-gradient(135deg, #9b1a35, #6d0f26) !important; color: #fff4dc !important; border: 1px solid #d9b56a; }
 body.theme-xmas-eve .collapsible-header *, body.theme-xmas-eve .profile-total * { color: #fff4dc !important; }
-body.theme-xmas-eve .day-cell.today:has(.name-chip)::after { display: none; }
+body.theme-xmas-eve .pc-day.today:has(.name-chip)::after { display: none; }
 body.theme-xmas-eve .finance-employee .right .market-tag.wb { background: #8e44ad; color: #fff; }
 body.theme-xmas-eve .finance-employee .right .market-tag.ozon { background: #007aff; color: #fff; }
+
+/* плашки смен, дыры и свободные окна в карточках календаря */
+body.theme-xmas-eve .pc-sh { font-family: sans-serif; border-radius: 4px; }
+body.theme-xmas-eve .pc-day.gap { border: 1px dashed #c0392b; background: #f7d9d6; }
+body.theme-xmas-eve .pc-day.part { box-shadow: inset 0 -3px 0 #ffb300, 0 2px 4px rgba(0, 0, 0, .35); }
+body.theme-xmas-eve .pc-free { background: rgba(122, 17, 41, .92); color: #fff4dc; border: 0; }
+body.theme-xmas-eve .pc-wait { background: #ffd36a; color: #5a0b1f; border: 0; }

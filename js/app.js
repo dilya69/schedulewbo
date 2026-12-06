@@ -6,7 +6,7 @@ const App = (() => {
   const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
   const WEEKDAYS = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
   const AVATAR_COLORS = ["#007aff","#8e44ad","#e67e22","#e91e63","#8bc34a","#2e7d32","#ff9500","#34c759"];
-  const MAX_NAMES_PER_DAY = 2;
+  const MAX_SHIFTS_PER_DAY = 3; // сколько смен показываем в ячейке дня, остальные «+N»
   const DEFAULT_FRAME_COLOR = "#8e8e93"; // серый, если пользователь ещё не выбирал
 
   // ---------------- ТЕМЫ ----------------
@@ -77,6 +77,7 @@ const App = (() => {
     wishEnabled: false,
     wishes: [],
     wishOpen: false,
+    calFolded: {}, // свёрнутые карточки ПВЗ во вкладке «Календарь»
     next: { list: [], mates: [] },
   };
 
@@ -592,12 +593,12 @@ const App = (() => {
   function applySpot(scroll) {
     const bar = document.getElementById("spotBar");
     if (!bar) return;
-    document.querySelectorAll("#calendarContainer .day-cell.spot").forEach((c) => c.classList.remove("spot"));
+    document.querySelectorAll("#calendarContainer .pc-day.spot").forEach((c) => c.classList.remove("spot"));
     const spot = state.spot;
     bar.style.display = spot ? "" : "none";
     if (!spot) return;
     document.getElementById("spotText").innerHTML = spot.text;
-    const cell = document.querySelector(`#calendarContainer .day-cell[data-pvz="${spot.pvzId}"][data-date="${spot.date}"]`);
+    const cell = document.querySelector(`#calendarContainer .pc-day[data-pvz="${spot.pvzId}"][data-date="${spot.date}"]`);
     cell?.classList.add("spot");
     if (scroll) cell?.scrollIntoView({ block: "center", behavior: "smooth" });
   }
@@ -760,6 +761,62 @@ const App = (() => {
     if (arrow) arrow.classList.toggle("collapsed", renderTodaySummary._collapsed);
   }
 
+  // «9:00» → «9», «9:30» → «9:30» (короткая запись часов для ячейки)
+  function hmShort(t) {
+    const [h, m] = String(t || "").slice(0, 5).split(":");
+    return m && m !== "00" ? `${Number(h)}:${m}` : `${Number(h)}`;
+  }
+  function hmToMin(t) {
+    const [h, m] = String(t || "").slice(0, 5).split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  }
+
+  // Подпись смены в ячейке календаря: у полной смены её нет, иначе «с 15», «до 15», «9–15» или «2ч»
+  function shiftCellTime(s, pvz) {
+    if (s.duration_minutes) return fmtDuration(s.duration_minutes).replace(/ ч/g, "ч").replace(/ мин/g, "м");
+    const open = String(pvz.default_start_time || "09:00").slice(0, 5);
+    const close = String(pvz.default_end_time || "21:00").slice(0, 5);
+    const st = String(s.start_time).slice(0, 5), en = String(s.end_time).slice(0, 5);
+    const atOpen = st === open, atClose = en === close;
+    if (atOpen && atClose) return "";
+    if (atOpen) return `до ${hmShort(en)}`;
+    if (atClose) return `с ${hmShort(st)}`;
+    return `${hmShort(st)}–${hmShort(en)}`;
+  }
+
+  // Закрыт ли день людьми от открытия до закрытия ПВЗ. Короткие смены «на 2 ч» без точного времени не считаем.
+  function dayCoverage(dayShifts, pvz) {
+    const open = hmToMin(pvz.default_start_time || "09:00");
+    const close = hmToMin(pvz.default_end_time || "21:00");
+    const iv = dayShifts
+      .filter((s) => s.employee_id && !s.duration_minutes)
+      .map((s) => [hmToMin(s.start_time), hmToMin(s.end_time)])
+      .sort((a, b) => a[0] - b[0]);
+    if (!iv.length) return "none";
+    let cur = open;
+    for (const [a, b] of iv) {
+      if (a > cur) return "part";
+      cur = Math.max(cur, b);
+    }
+    return cur >= close ? "full" : "part";
+  }
+
+  function calShiftHtml(shift, pvz) {
+    const t = shiftCellTime(shift, pvz);
+    const time = t ? `<em>${escapeHtml(t)}</em>` : "";
+    if (shift.employee_id) {
+      const isMine = shift.employee_id === state.employee.id;
+      const empName = shift.employees?.full_name || "?";
+      return `<span class="pc-sh ${isMine ? "mine" : ""}" style="--pc:${colorForName(empName)};"><b class="name-chip">${escapeHtml(empName)}</b>${time}</span>`;
+    }
+    const act = shift.status === "pending" && state.isAdminView
+      ? `App.openShiftRequestsModal('${shift.id}')`
+      : `App.openApplyModal('${shift.id}')`;
+    const cls = shift.status === "pending" ? "pc-wait" : "pc-free";
+    const label = shift.status === "pending" ? "отклик" : "+";
+    return `<button type="button" class="pc-sh ${cls}" onclick="event.stopPropagation(); ${act}"><b>${label}</b>${time}</button>`;
+  }
+
   function renderCalendar() {
     const container = document.getElementById("calendarContainer");
     if (!container) return;
@@ -781,7 +838,7 @@ const App = (() => {
     const firstDay = new Date(state.year, state.month, 1).getDay();
     const startOffset = firstDay === 0 ? 6 : firstDay - 1;
     const today = new Date();
-    const isCurrentMonth = today.getMonth() === state.month && today.getFullYear() === state.year;
+    const todayStr = dateStrFor(today.getFullYear(), today.getMonth(), today.getDate());
 
     const bgClass = state.isAdminView ? `calendar-wrapper bg-${state.market}` : "calendar-wrapper";
     let html = `<div class="${bgClass}">`;
@@ -791,83 +848,63 @@ const App = (() => {
     }
 
     pvzList.forEach((pvz) => {
-      html += `<div class="pzv-block" style="border-left-color:${pvz.color}; background:${hexToRgba(pvz.color, 0.08)};">
-        <div class="pzv-title" style="color:${pvz.color};">
-          <span><i data-lucide="building-2"></i> ${escapeHtml(pvz.name)}</span>
-          <span>${pvz.marketplace.toUpperCase()}</span>
-        </div>
-        <div class="weekdays">${WD_SHORT.map((w) => `<span>${w}</span>`).join("")}</div>
-        <div class="days-grid">`;
+      const days = [];
+      for (let d = 1; d <= daysInMonth; d++) days.push(shiftsForPvzAndDay(pvz.id, d));
+      // пустой день считаем «дырой» только если график на месяц уже начали составлять
+      const monthStarted = days.some((x) => x.length > 0);
 
-      for (let i = 0; i < startOffset; i++) html += `<div class="day-cell empty"></div>`;
-
-      let totalShifts = 0, totalAmount = 0;
+      let totalShifts = 0, totalAmount = 0, mineCount = 0, closedDays = 0;
+      let cells = "";
+      for (let i = 0; i < startOffset; i++) cells += `<div class="pc-day empty"></div>`;
 
       for (let d = 1; d <= daysInMonth; d++) {
-        const dayShifts = shiftsForPvzAndDay(pvz.id, d);
-        const isToday = isCurrentMonth && d === today.getDate();
+        const dayShifts = days[d - 1];
+        const dStr = dateStrFor(state.year, state.month, d);
+        const upcoming = dStr >= todayStr;
 
         // статистика считается по ВСЕМ сменам дня, а не только по видимым
         dayShifts.forEach((s) => {
-          if (s.employee_id) {
-            totalShifts++;
-            totalAmount += shiftAmount(s, pvz);
-          }
+          if (!s.employee_id) return;
+          totalShifts++;
+          totalAmount += shiftAmount(s, pvz);
+          if (s.employee_id === state.employee.id) mineCount++;
         });
+
+        const cover = dayCoverage(dayShifts, pvz);
+        if (cover === "full") closedDays++;
+
+        const cls = ["pc-day"];
+        if (dStr === todayStr) cls.push("today");
+        if (upcoming && monthStarted && dayShifts.length === 0) cls.push("gap");
+        else if (upcoming && cover === "part") cls.push("part");
 
         const cellClick = state.isAdminView
           ? `App.openDayShiftsModal('${pvz.id}', ${d})`
           : `App.openDayViewModal('${pvz.id}', ${d})`;
-        html += `<div class="day-cell ${isToday ? "today" : ""}" data-pvz="${pvz.id}" data-date="${dateStrFor(state.year, state.month, d)}" onclick="${cellClick}"><span>${d}</span>`;
-
-        if (dayShifts.length > 0) {
-          html += `<div class="chip-row">`;
-          const visible = dayShifts.slice(0, MAX_NAMES_PER_DAY);
-
-          visible.forEach((shift) => {
-            if (shift.employee_id) {
-              const isMine = shift.employee_id === state.employee.id;
-              const empName = shift.employees?.full_name || "?";
-              const bg = colorForName(empName);
-              const title = `${empName} • ${shiftTimeLabel(shift)} • ${fmtNum(shiftAmount(shift, pvz))}₽`;
-              html += `<span class="name-chip ${isMine ? "mine" : ""}" style="background:${bg};" title="${escapeHtml(title)}">${escapeHtml(empName)}</span>`;
-            } else if (shift.status === "pending") {
-              const cnt = state.requests.filter((r) => r.shift_id === shift.id).length;
-              const title = `Есть отклики (${cnt || "?"}) • ${shiftTimeLabel(shift)}`;
-              if (state.isAdminView) {
-                html += `<button class="chip-pending-dot" title="${escapeHtml(title)}" onclick="event.stopPropagation(); App.openShiftRequestsModal('${shift.id}')"></button>`;
-              } else {
-                html += `<button class="chip-pending-dot" title="Откликнуться • ${shiftTimeLabel(shift)}" onclick="event.stopPropagation(); App.openApplyModal('${shift.id}')"></button>`;
-              }
-            } else {
-              const title = `Свободно • ${shiftTimeLabel(shift)} • нажмите, чтобы подать заявку`;
-              html += `<button class="chip-free" title="${escapeHtml(title)}" onclick="event.stopPropagation(); App.openApplyModal('${shift.id}')"><i data-lucide="plus" style="width:11px;height:11px;stroke:#fff;"></i></button>`;
-            }
-          });
-
-          if (dayShifts.length > MAX_NAMES_PER_DAY) {
-            html += `<span class="chip-more">+${dayShifts.length - MAX_NAMES_PER_DAY}</span>`;
-          }
-          html += `</div>`;
-        }
-
-        if (state.isAdminView) {
-          html += `<button class="edit-shift-btn" onclick="event.stopPropagation(); App.openDayShiftsModal('${pvz.id}', ${d})"><i data-lucide="pencil" style="width:9px;height:9px;stroke:#fff;"></i></button>`;
-        }
-
-        html += `</div>`;
+        cells += `<div class="${cls.join(" ")}" data-pvz="${pvz.id}" data-date="${dStr}" onclick="${cellClick}"><span class="pc-n">${d}</span>`;
+        dayShifts.slice(0, MAX_SHIFTS_PER_DAY).forEach((s) => { cells += calShiftHtml(s, pvz); });
+        if (dayShifts.length > MAX_SHIFTS_PER_DAY) cells += `<span class="pc-more">+${dayShifts.length - MAX_SHIFTS_PER_DAY}</span>`;
+        cells += `</div>`;
       }
 
-      html += `</div>`;
+      const market = pvz.marketplace === "ozon" ? "ozon" : "wb";
+      const stats = state.isAdminView
+        ? `<span class="ns-chip">${totalShifts} ${plural(totalShifts, "смена", "смены", "смен")}</span><span class="ns-chip pc-gold">${fmtRub(totalAmount)}</span>`
+        : (mineCount ? `<span class="ns-chip pc-gold">Мои смены: ${mineCount}</span>` : "");
+      const pct = Math.round((closedDays / daysInMonth) * 100);
 
-      if (state.isAdminView) {
-        html += `<div class="admin-panel" style="border-color:${pvz.color};">
-          <div class="stat-row"><span>Смен назначено:</span><strong>${totalShifts}</strong></div>
-          <div class="stat-row"><span>Сумма:</span><strong>${fmtRub(totalAmount)}</strong></div>
-        </div>`;
-      }
-
-      html += `</div>`;
+      html += `<section class="pc-card ns-${market} ${state.calFolded[pvz.id] ? "folded" : ""}" data-pvz="${pvz.id}" style="--pvz:${pvz.color};">
+        <header class="pc-head" onclick="App.toggleCalCard('${pvz.id}')">
+          <span class="pc-name"><i class="pc-dot"></i>${escapeHtml(pvz.name)}</span>
+          <span class="pc-head-r"><span class="ns-chip">${market === "ozon" ? "Ozon" : "WB"}</span><span class="pc-arrow"><i data-lucide="chevron-down"></i></span></span>
+        </header>
+        ${stats ? `<div class="pc-stats">${stats}</div>` : ""}
+        <div class="pc-body">
+          <div class="pc-wd">${WD_SHORT.map((w) => `<span>${w}</span>`).join("")}</div>
+          <div class="pc-grid">${cells}</div>
+          <div class="pc-foot"><span>Закрыто людьми</span><div class="pc-bar"><span style="width:${pct}%"></span></div><span>${closedDays} из ${daysInMonth}</span></div>
+        </div>
+      </section>`;
     });
 
     html += `</div>`;
@@ -878,9 +915,17 @@ const App = (() => {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitChipNames);
   }
 
+  // Сворачивает карточку ПВЗ до шапки; состояние держится, пока приложение открыто
+  function toggleCalCard(pvzId) {
+    state.calFolded[pvzId] = !state.calFolded[pvzId];
+    document.querySelector(`#calendarContainer .pc-card[data-pvz="${pvzId}"]`)?.classList.toggle("folded", state.calFolded[pvzId]);
+    fitChipNames(); // у скрытой карточки ширина ячеек была нулевой, пересчитываем после раскрытия
+  }
+
   // Подгоняет размер каждого имени в календаре: самый крупный шрифт, при котором имя помещается
-  // в ячейку целиком (без переноса и многоточия). Короткие имена получаются крупнее длинных.
-  const CHIP_FS_MIN = 5, CHIP_FS_MAX = 13;
+  // в ячейку целиком. Если не влезает даже при минимальном шрифте (очень длинное имя), оно
+  // переносится на две строки: имена никогда не обрезаются многоточием.
+  const CHIP_FS_MIN = 7, CHIP_FS_MAX = 12;
   function chipNeed(c, fs) {
     c.style.fontSize = fs + "px";
     c.style.width = "max-content";
@@ -889,9 +934,10 @@ const App = (() => {
     return w;
   }
   function fitChipNames() {
-    document.querySelectorAll(".days-grid .name-chip").forEach((c) => {
-      const avail = c.parentElement ? c.parentElement.clientWidth : 0;
+    document.querySelectorAll(".pc-grid .name-chip").forEach((c) => {
+      const avail = c.parentElement ? c.parentElement.clientWidth - 4 : 0; // 2px отступа с каждой стороны
       if (avail <= 0) return;
+      c.classList.remove("wrap");
       c.style.fontWeight = ""; c.style.letterSpacing = "";
       const need10 = chipNeed(c, 10);
       if (need10 <= 0) return;
@@ -900,13 +946,20 @@ const App = (() => {
       let guard = 20;
       while (fs > CHIP_FS_MIN && chipNeed(c, fs) > avail - 1 && guard-- > 0) fs -= 0.5;
       c.style.fontSize = fs + "px";
-      // у длинных имён шрифт помельче: делаем его чуть тоньше и плотнее, чтобы читался
-      c.style.fontWeight = fs < 8 ? "700" : "";
-      c.style.letterSpacing = fs < 8 ? "-0.2px" : "";
+      if (fs <= CHIP_FS_MIN && chipNeed(c, fs) > avail - 1) {
+        c.style.fontSize = "";
+        c.classList.add("wrap");
+        return;
+      }
+      // у длинных имён шрифт помельче: делаем его чуть плотнее, чтобы читался
+      c.style.letterSpacing = fs < 9 ? "-0.2px" : "";
     });
   }
   let chipFitTimer = null;
   window.addEventListener("resize", () => { clearTimeout(chipFitTimer); chipFitTimer = setTimeout(fitChipNames, 150); });
+  // смена темы меняет отступы карточек и ширину ячеек: подгоняем имена заново
+  new MutationObserver(() => { clearTimeout(chipFitTimer); chipFitTimer = setTimeout(fitChipNames, 150); })
+    .observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
 
   // ---------------- ПОЖЕЛАНИЯ ПО ГРАФИКУ ----------------
@@ -3627,7 +3680,7 @@ const App = (() => {
   return {
     init, switchTab, toggleAdmin, updateAdminBadge, changeMonth, switchMarket,
     setTheme, openThemePickerModal,
-    toggleCollapsible, toggleTodaySummary,
+    toggleCollapsible, toggleTodaySummary, toggleCalCard,
     openWishModal, toggleWishBlock, toggleWishMonth, deleteWishConfirm, deleteAllWishesConfirm,
     _wishToggleDay, _wishSelectAll, _wishClearSel, _wishField, _wishSetMode, _wishApply,
     openApplyModal, _setApplyMode,

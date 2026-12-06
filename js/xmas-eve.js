@@ -234,27 +234,6 @@
     raf = requestAnimationFrame(frame);
   }
 
-  // уменьшаем шрифт тех имён, которые не помещаются в клетку календаря
-  function fitNames() {
-    const on = document.body.classList.contains("theme-xmas-eve");
-    for (const chip of document.querySelectorAll(".day-cell .name-chip")) {
-      chip.style.fontSize = "";
-      if (!on || !chip.clientWidth) continue;
-      let size = parseFloat(getComputedStyle(chip).fontSize);
-      while (chip.scrollWidth > chip.clientWidth && size > 5) chip.style.fontSize = (size -= .5) + "px";
-      chip.style.textOverflow = chip.scrollWidth > chip.clientWidth ? "ellipsis" : "";
-    }
-  }
-  let fitting = 0;
-  const refit = () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(fitNames); };
-  const calendar = document.getElementById("calendarContainer");
-  if (calendar) {
-    new MutationObserver(refit).observe(calendar, { childList: true, subtree: true });
-    if (window.ResizeObserver) new ResizeObserver(refit).observe(calendar);
-  }
-  new MutationObserver(refit).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  addEventListener("resize", refit);
-
   new MutationObserver(toggle).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   addEventListener("resize", toggle);
   document.addEventListener("visibilitychange", () => { if (document.hidden) cancelAnimationFrame(raf); else toggle(); });

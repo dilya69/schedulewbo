@@ -352,7 +352,6 @@ body {
 
 .header-badge.hidden { display: none; }
 
-
 .main-content {
     flex: 1;
     overflow-y: auto;
@@ -453,130 +452,7 @@ body {
 .calendar-wrapper.bg-wb { background: var(--calendar-bg-wb); }
 .calendar-wrapper.bg-ozon { background: var(--calendar-bg-ozon); }
 
-.day-cell .shift-badge.my-shift {
-    background: #ff6b00 !important;
-    box-shadow: 0 0 8px rgba(255, 107, 0, 0.4);
-    color: white !important;
-    font-weight: 800;
-}
-
-.pzv-block {
-    border-radius: 14px;
-    padding: 10px 0px 8px;
-    margin-bottom: 12px;
-    border-left: 3px solid var(--accent);
-    transition: all 0.2s;
-}
-
-.pzv-title {
-    font-weight: 700;
-    font-size: 13px;
-    margin-bottom: 6px;
-    display: flex;
-    justify-content: space-between;
-    gap: 6px;
-    transition: color 0.3s;
-}
-
-.pzv-title span:first-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.pzv-title span:last-child { font-weight: 400; font-size: 10px; color: var(--text-secondary); flex-shrink: 0; }
-
-.weekdays {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    text-align: center;
-    font-size: 9px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    margin-bottom: 2px;
-}
-
-.days-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; container-type: inline-size; }
-
-.day-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    border-radius: 8px;
-    font-size: 11px;
-    font-weight: 500;
-    background: var(--card-bg);
-    color: var(--text);
-    padding: 4px 1px;
-    min-height: 68px;
-    position: relative;
-    transition: all 0.2s;
-    cursor: pointer;
-    overflow: hidden;
-    width: 100%;
-}
-
-.day-cell.empty { cursor: default; }
-.day-cell:active { transform: scale(0.96); }
-
-.day-cell.empty { background: transparent; border-color: transparent; }
-.day-cell { overflow: hidden; border: 1px solid rgba(128,128,128,0.28); }
-
-.day-cell .shift-badge {
-    font-size: 6px;
-    font-weight: 700;
-    color: white;
-    padding: 1px 4px;
-    border-radius: 10px;
-    margin-top: 1px;
-    white-space: nowrap;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    line-height: 1.2;
-}
-
-.day-cell .shift-badge.pending { background: #ff9500; animation: pulse 1.5s infinite; }
-
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-
-.day-cell .shift-free {
-    font-size: 6px;
-    font-weight: 600;
-    padding: 1px 4px;
-    border-radius: 10px;
-    margin-top: 1px;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: 0.15s;
-    border: 1px dashed;
-    background: none;
-}
-
-.day-cell .shift-free:active { transform: scale(0.9); }
-.day-cell .hours { font-size: 6px; color: var(--text-secondary); }
-.day-cell.today { border: 2px solid var(--accent); }
-
-.day-cell .edit-shift-btn {
-    position: absolute;
-    top: -3px;
-    right: -3px;
-    width: 14px;
-    height: 14px;
-    background: #ff9500;
-    color: white;
-    border: none;
-    border-radius: 50%;
-    font-size: 8px;
-    cursor: pointer;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
-}
-
-.admin-mode .day-cell .edit-shift-btn { display: flex; }
 
 .admin-only { display: none; }
 .admin-mode .admin-only { display: block; }
@@ -585,9 +461,6 @@ body {
 
 /* вкладки с admin-only показываются только когда активны (иначе «Управление» торчит на всех вкладках) */
 .tab-content.admin-only:not(.active) { display: none; }
-
-.admin-panel { border-radius: 10px; padding: 8px 10px; margin-top: 6px; border: 1px dashed var(--text-secondary); transition: border-color 0.3s; }
-.admin-panel .stat-row { display: flex; justify-content: space-between; font-size: 11px; padding: 2px 0; color: var(--text); }
 
 .edit-btn { background: #ff9500; color: white; border: none; padding: 2px 10px; border-radius: 30px; font-size: 9px; font-weight: 600; cursor: pointer; }
 
@@ -862,87 +735,6 @@ body {
 .modal-actions .btn-danger { background: #ff3b30; color: white; }
 .modal-actions button:disabled { opacity: 0.6; cursor: default; }
 
-/* ---------- несколько смен в одной ячейке дня ---------- */
-.day-cell .chip-row {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1px;
-    margin-top: 1px;
-    width: 100%;
-    max-width: 100%;
-    overflow: hidden;
-}
-
-.day-cell .name-chip {
-    width: 100%;
-    /* размер от ширины самого календаря (а не окна браузера): на телефоне ~8px, на компе растёт вместе с календарём */
-    font-size: var(--chip-fs, clamp(7px, 1.85cqw, 13px));
-    font-weight: 800;
-    color: #fff;
-    border-radius: 3px;
-    padding: 1px 1px;
-    line-height: 1.15;
-    text-align: center;
-    overflow: visible;
-    white-space: nowrap;
-    max-width: 100%;
-}
-
-.name-chip.mine {
-    box-shadow: 0 0 0 1.5px #ff6b00;
-}
-
-.day-cell .chip-free {
-    width: 18px;
-    height: 18px;
-    min-width: 18px;
-    border-radius: 50%;
-    border: none;
-    background: #34c759;
-    color: #fff;
-    font-size: 11px;
-    font-weight: 800;
-    line-height: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    padding: 0;
-    margin: 0 auto;
-}
-
-.day-cell .chip-free:active { transform: scale(0.85); }
-
-.day-cell .chip-pending-dot {
-    width: 14px;
-    height: 14px;
-    min-width: 14px;
-    border-radius: 50%;
-    background: #ff9500;
-    margin: 0 auto;
-    animation: pulse 1.5s infinite;
-    border: none;
-    cursor: pointer;
-    padding: 0;
-    flex-shrink: 0;
-}
-
-span.chip-pending-dot { cursor: default; }
-
-.day-cell .chip-more {
-    font-size: 7px;
-    color: var(--text-secondary);
-    font-weight: 700;
-}
-
-.day-cell .time-label {
-    font-size: 6px;
-    color: var(--text-secondary);
-    margin-top: 1px;
-}
-
 /* ---------- поиск сотрудника внутри модалки ---------- */
 .emp-picker { margin-top: 4px; }
 .emp-picker input {
@@ -1196,8 +988,6 @@ span.chip-pending-dot { cursor: default; }
     .app-container { height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh; border-radius: 0; }
     body { padding: 0; }
     .header { padding: 10px 14px 8px; }
-    .day-cell { min-height: 62px; font-size: 10px; }
-    .day-cell .name-chip { font-size: var(--chip-fs, 8px); }
     .finance-employee { flex-direction: column; align-items: stretch; gap: 6px; }
     .finance-employee .right { justify-content: flex-start; }
     .notification-settings .setting-row { flex-direction: column; align-items: stretch; }
@@ -1205,9 +995,6 @@ span.chip-pending-dot { cursor: default; }
 }
 
 @media (max-width: 350px) {
-    .day-cell { min-height: 54px; font-size: 9px; }
-    .day-cell .chip-free, .day-cell .chip-pending-dot { width: 10px; height: 10px; min-width: 10px; font-size: 7px; }
-    .day-cell .name-chip { font-size: var(--chip-fs, 7px); }
     .header h1 { font-size: 14px; }
     .admin-toggle span { display: none; }
     .pvz-grid { grid-template-columns: 1fr; }
@@ -1283,9 +1070,16 @@ span.chip-pending-dot { cursor: default; }
    ============================================================ */
 
 /* плавный переход у всех кнопок */
-button, .nav-item, .market-btn, .theme-tile, .hero-tool, .collapsible-header,
-.add-shift-btn, .bulk-free-btn, .finance-export, .grant-btn,
-.day-cell, .chip-free, .chip-pending-dot {
+button,
+.nav-item,
+.market-btn,
+.theme-tile,
+.hero-tool,
+.collapsible-header,
+.add-shift-btn,
+.bulk-free-btn,
+.finance-export,
+.grant-btn {
     transition: filter 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
 }
 
@@ -1299,9 +1093,7 @@ button:hover,
 .add-shift-btn:hover,
 .bulk-free-btn:hover,
 .finance-export:hover,
-.grant-btn:hover,
-.chip-free:hover,
-.chip-pending-dot:hover {
+.grant-btn:hover {
     filter: brightness(1.1);
 }
 
@@ -1315,9 +1107,7 @@ button:active,
 .add-shift-btn:active,
 .bulk-free-btn:active,
 .finance-export:active,
-.grant-btn:active,
-.chip-free:active,
-.chip-pending-dot:active {
+.grant-btn:active {
     transform: scale(0.97);
     filter: brightness(0.95);
 }
@@ -1417,29 +1207,6 @@ button svg.lucide {
     stroke: currentColor;
 }
 
-/* в ячейках календаря — очень мелкие */
-.day-cell svg.lucide {
-    width: 11px;
-    height: 11px;
-    stroke-width: 2.5;
-}
-
-/* белая иконка внутри зелёного круга (свободная смена) */
-.day-cell .chip-free svg.lucide {
-    width: 11px !important;
-    height: 11px !important;
-    stroke: #ffffff !important;
-    stroke-width: 3 !important;
-}
-
-/* белая иконка внутри оранжевого круга (карандаш) */
-.day-cell .edit-shift-btn svg.lucide {
-    width: 9px !important;
-    height: 9px !important;
-    stroke: #ffffff !important;
-    stroke-width: 3 !important;
-}
-
 /* стрелка сворачиваемых блоков — поворот через transform */
 .collapsible-arrow {
     display: flex;
@@ -1450,7 +1217,6 @@ button svg.lucide {
 .collapsible-arrow.collapsed {
     transform: rotate(-90deg);
 }
-
 
 /* ---------- Импорт графика из Excel ---------- */
 .bulk-free-btn.import-btn { background: #34c759; margin-top: 0; }
@@ -1469,7 +1235,6 @@ button svg.lucide {
 .imp-sum span { padding: 4px 10px; border-radius: 20px; background: var(--card-bg); font-size: 11.5px; font-weight: 600; color: var(--text); }
 .imp-apply { width: 100%; margin-top: 12px; padding: 11px; border: none; border-radius: 30px; background: var(--accent); color: var(--accent-contrast); font-size: 13px; font-weight: 700; cursor: pointer; }
 .imp-apply:disabled { opacity: 0.5; cursor: default; }
-
 
 /* ---------- Кнопки без своего цвета берут цвет текста темы ---------- */
 button { color: inherit; }
@@ -1560,7 +1325,6 @@ button { color: inherit; }
     border: none; border-radius: 20px; padding: 9px 12px; cursor: pointer; font-size: 12px; font-weight: 600;
     background: var(--accent); color: var(--accent-contrast);
 }
-
 
 /* ============================================================
    Открытка именинника (блок «Сегодня»): 6 вариантов, текст всегда тёмный на светлом фоне,
@@ -1748,9 +1512,54 @@ button.sat-body:not(:disabled) { box-shadow: 0 0 14px rgba(255, 209, 102, .65); 
 /* подсветка смены, открытой из карточки сотрудника */
 .spot-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; background: #ffd166; color: #1c1c1e; font-size: 12.5px; line-height: 1.4; flex-shrink: 0; }
 .spot-bar button { flex-shrink: 0; width: 28px; height: 28px; border: none; border-radius: 50%; background: rgba(0,0,0,.1); color: #1c1c1e; cursor: pointer; }
-.day-cell.spot { border: 2px solid #ffb300; box-shadow: 0 0 0 3px #ffd166; animation: spot-pulse 1.2s ease-in-out infinite; position: relative; z-index: 2; }
 @keyframes spot-pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 209, 102, .35); } }
-@media (prefers-reduced-motion: reduce) { .day-cell.spot { animation: none; } }
 /* Спутник на орбите крутится через transform: общее «сжатие» кнопки при нажатии меняло ему базовый transform, и значок кувыркался.
    Сжимаем отдельным свойством scale. */
 button.sat-body:active { transform: none; scale: 0.94; }
+
+/* ---------- КАЛЕНДАРЬ: карточка ПВЗ в стиле профиля ----------
+   Как профиль и «ближайшая смена», карточка всегда тёмная с белым текстом (фон по площадке: .ns-wb / .ns-ozon).
+   Цвет ПВЗ — точка у названия, цвет сотрудника — плашка его имени в ячейке. */
+.pc-card { position: relative; overflow: hidden; border-radius: 22px; margin: 0 0 12px; padding: 12px 8px; color: #fff; }
+.pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; cursor: pointer; }
+.pc-name { display: flex; align-items: center; min-width: 0; font-weight: 800; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-dot { flex-shrink: 0; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--pvz, #8e8e93); box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+.pc-head-r { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.pc-arrow { display: inline-flex; transition: transform .2s; }
+.pc-arrow svg { width: 18px; height: 18px; }
+.pc-card.folded .pc-arrow { transform: rotate(-90deg); }
+.pc-stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 4px 0; }
+.pc-gold { background: #ffd166; border-color: #ffd166; color: #1c1c1e; font-weight: 800; }
+.pc-body { margin-top: 10px; }
+.pc-card.folded .pc-body { display: none; }
+
+.pc-wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-bottom: 3px; text-align: center; font-size: 10px; font-weight: 600; opacity: .6; }
+.pc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.pc-day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; min-height: 58px; padding: 3px 2px 4px; overflow: hidden; border-radius: 10px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.12); cursor: pointer; transition: transform .15s; }
+.pc-day:active { transform: scale(.96); }
+.pc-day.empty { visibility: hidden; cursor: default; }
+.pc-n { font-size: 11px; line-height: 1.2; opacity: .65; }
+.pc-day.today { border-color: #fff; }
+.pc-day.today .pc-n { opacity: 1; font-weight: 800; }
+/* дыры в графике: никого в день (красный пунктир) или день закрыт не от открытия до закрытия (жёлтая кромка) */
+.pc-day.gap { border: 1px dashed rgba(255,130,130,.85); background: rgba(255,80,80,.12); }
+.pc-day.part { box-shadow: inset 0 -3px 0 #ffb300; }
+.pc-day.spot { border: 2px solid #ffb300; box-shadow: 0 0 0 3px #ffd166; animation: spot-pulse 1.2s ease-in-out infinite; z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .pc-day.spot { animation: none; } }
+
+.pc-sh { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; padding: 1px 2px 2px; border: 0; border-radius: 5px; background: var(--pc, #8e8e93); color: #fff; font: inherit; line-height: 1.1; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
+.pc-sh b { display: block; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.pc-sh em { font-style: normal; font-size: 9px; line-height: 1.15; white-space: nowrap; opacity: .92; }
+.pc-sh.mine { box-shadow: inset 0 0 0 1.5px #fff; }
+.pc-wait, .pc-free { background: transparent; text-shadow: none; cursor: pointer; }
+.pc-wait { border: 1px dashed #ffd166; color: #ffd166; }
+.pc-free { border: 1px dashed rgba(255,255,255,.55); }
+.pc-free b { font-size: 13px; font-weight: 800; }
+.pc-sh:active { transform: scale(.94); }
+.pc-more { font-size: 10px; font-weight: 700; opacity: .75; }
+/* очень длинное имя, которое не влезло даже мелким шрифтом: две строки вместо обрезки */
+.pc-sh .name-chip.wrap { font-size: 8px; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+
+.pc-foot { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; font-size: 11px; opacity: .9; }
+.pc-bar { flex: 1; height: 5px; overflow: hidden; border-radius: 3px; background: rgba(255,255,255,.18); }
+.pc-bar span { display: block; height: 100%; border-radius: 3px; background: #ffd166; transition: width .4s; }

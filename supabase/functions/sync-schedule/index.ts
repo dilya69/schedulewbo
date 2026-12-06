@@ -51,7 +51,7 @@ async function isAdminCaller(req: Request): Promise<boolean> {
 // «сегодня» по Москве: год и месяц нужны, чтобы не трогать прошлые месяцы
 function moscowNow() {
   const d = new Date(Date.now() + 3 * 3600 * 1000);
-  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 };
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
 }
 
 async function fetchAll(table: string, build: (q: any) => any) {
@@ -244,6 +244,25 @@ function describeTentatives(list: any[]): string[] {
     `${pvz}: ` + items.sort((a, b) => a.day - b.day).map((i) => `${i.day} (${i.name})`).join(", "));
 }
 
+const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+
+// Пересечения: один человек в одно время на двух ПВЗ. Список считает база (shift_overlaps), её же используют админка и приложение.
+// Проверяем и смены, которых импорт не касался (ручные правки, старые данные). Если функции в базе ещё нет, пропускаем: импорт от этого не страдает.
+async function loadOverlaps(from: string, to: string): Promise<any[]> {
+  const { data, error } = await db.rpc("shift_overlaps", { p_from: from, p_to: to });
+  if (error) { console.warn("shift_overlaps:", error.message); return []; }
+  return data || [];
+}
+
+// «Настя Ц, 8 декабря: Некрасовский Ozon 17:00–22:00 и Ярославский 4 Ozon 17:00–22:00»
+function describeOverlaps(list: any[]): string[] {
+  const t = (x: string) => String(x).slice(0, 5);
+  return list.map((o) => {
+    const [, m, d] = String(o.shift_date).split("-").map(Number);
+    return `${o.employee_name}, ${d} ${MONTHS_GEN[m - 1]}: ${o.a_pvz} ${t(o.a_start)}–${t(o.a_end)} и ${o.b_pvz} ${t(o.b_start)}–${t(o.b_end)}`;
+  });
+}
+
 // как назвать ссылку в сообщениях: месяц из файла, иначе адрес сервиса
 function linkLabel(link: Link, month?: string | null): string {
   if (month) return month;
@@ -343,9 +362,12 @@ async function syncOne(link: Link, usedMonths: Set<number>): Promise<Res> {
       const k = "Непонятные ячейки: " + plan.cellErrors.slice(0, 5).map((c: any) => `${c.block} ${c.cell} «${c.raw}»`).join("; ") + (plan.cellErrors.length > 5 ? "…" : "");
       issues.push(k); keys.push(k);
     }
-    if (plan.conflicts.length) {
-      const k = `Один человек в двух местах сразу: ${plan.conflicts.length}`;
-      issues.push(k); keys.push(k);
+    // с сегодняшнего дня (прошлое уже не исправить) и до конца месяца файла
+    const fromDay = fileIdx === nowIdx ? now.day : 1;
+    const overlaps = await loadOverlaps(`${year}-${mm}-${String(fromDay).padStart(2, "0")}`, `${year}-${mm}-${String(last).padStart(2, "0")}`);
+    if (overlaps.length) {
+      issues.push("Один человек в двух местах сразу (кто, дата: ПВЗ и время):\n" + bullets(describeOverlaps(overlaps)));
+      keys.push("Пересечения: " + overlaps.map((o) => `${o.employee_name} ${String(o.shift_date).slice(5)}`).join(", "));
     }
     let summary = `${parsed.monthName} ${year}: создано ${plan.inserts.length}, обновлено ${plan.updates.length}, удалено ${plan.deletes.length}.`;
     if (plan.tentatives.length) {

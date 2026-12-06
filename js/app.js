@@ -59,6 +59,7 @@ const App = (() => {
     demo: false,
     employee: null,
     isAdminView: false,
+    overlaps: [], // пересечения смен за открытый месяц (только админам), считает база
     market: "wb",
     month: new Date().getMonth(),
     year: new Date().getFullYear(),
@@ -160,6 +161,7 @@ const App = (() => {
   async function reloadShifts() {
     if (state.demo) return;
     state.shifts = await Api.getShiftsForMonth(state.year, state.month);
+    state.overlaps = state.employee.is_admin ? await Api.getShiftOverlaps(state.year, state.month) : [];
     await loadNextShifts();
   }
 
@@ -526,6 +528,7 @@ const App = (() => {
     if (!state.demo) {
       try {
         const shifts = await Api.getShiftsForMonth(state.year, state.month);
+        const overlaps = state.employee.is_admin ? await Api.getShiftOverlaps(state.year, state.month) : [];
         const bf = state.employee.is_admin ? await Api.getBonusesFines(state.year, state.month) : [];
         if (req !== changeMonth._n) return; // пока грузили, нажали ещё раз — этот ответ устарел
         const wish = await loadWishData();
@@ -534,6 +537,7 @@ const App = (() => {
         if (req !== changeMonth._n) return;
         state.acceptance = acc;
         state.shifts = shifts;
+        state.overlaps = overlaps;
         state.bonusesFines = bf;
         state.wishEnabled = wish.enabled;
         state.wishes = wish.wishes;
@@ -823,13 +827,40 @@ const App = (() => {
     return cur >= close ? "full" : "part";
   }
 
+  // ---- Пересечения смен: один человек в одно время на разных ПВЗ (список считает база, shift_overlaps) ----
+  function clashShiftIds() {
+    if (clashShiftIds._src !== state.overlaps) {
+      clashShiftIds._src = state.overlaps;
+      clashShiftIds._set = new Set(state.overlaps.flatMap((o) => [o.a_id, o.b_id]));
+    }
+    return clashShiftIds._set;
+  }
+
+  function clashBannerHtml() {
+    const n = state.overlaps.length;
+    if (!state.isAdminView || !n) return "";
+    return `<button type="button" class="clash-banner" onclick="App.openClashesModal()">⚠ Пересечения смен: ${n}<span>один человек на двух ПВЗ сразу</span></button>`;
+  }
+
+  function openClashesModal() {
+    const hm = (t) => String(t).slice(0, 5);
+    const rows = state.overlaps.map((o) => {
+      const [, m, d] = o.shift_date.split("-").map(Number);
+      return `<div class="clash-row"><b>${escapeHtml(o.employee_name)}</b>, ${d} ${MONTHS_GEN[m - 1]}
+        <div>${escapeHtml(o.a_pvz)} ${hm(o.a_start)}–${hm(o.a_end)}</div>
+        <div>${escapeHtml(o.b_pvz)} ${hm(o.b_start)}–${hm(o.b_end)}</div></div>`;
+    }).join("");
+    openModal(`Пересечения: ${MONTHS[state.month].toLowerCase()}`, rows || `<div class="center-msg">Пересечений нет 👍</div>`);
+  }
+
   function calShiftHtml(shift, pvz) {
     const t = shiftCellTime(shift, pvz);
     const time = t ? `<em>${escapeHtml(t)}</em>` : "";
     if (shift.employee_id) {
       const isMine = shift.employee_id === state.employee.id;
       const empName = shift.employees?.full_name || "?";
-      return `<span class="pc-sh ${isMine ? "mine" : ""}" style="--pc:${colorForName(empName)};"><b class="name-chip">${escapeHtml(empName)}</b>${time}</span>`;
+      const clash = state.isAdminView && clashShiftIds().has(shift.id);
+      return `<span class="pc-sh ${isMine ? "mine" : ""} ${clash ? "clash" : ""}" style="--pc:${colorForName(empName)};"><b class="name-chip">${escapeHtml(empName)}</b>${time}</span>`;
     }
     const act = shift.status === "pending" && state.isAdminView
       ? `App.openShiftRequestsModal('${shift.id}')`
@@ -863,7 +894,7 @@ const App = (() => {
     const todayStr = dateStrFor(today.getFullYear(), today.getMonth(), today.getDate());
 
     const bgClass = state.isAdminView ? `calendar-wrapper bg-${state.market}` : "calendar-wrapper";
-    let html = `<div class="${bgClass}">`;
+    let html = `${clashBannerHtml()}<div class="${bgClass}">`;
 
     if (pvzList.length === 0) {
       html += `<div class="center-msg">Нет ПВЗ для отображения</div>`;
@@ -3727,7 +3758,7 @@ const App = (() => {
   return {
     init, switchTab, toggleAdmin, updateAdminBadge, changeMonth, switchMarket,
     setTheme, openThemePickerModal,
-    toggleCollapsible, toggleTodaySummary, toggleCalCard,
+    toggleCollapsible, toggleTodaySummary, toggleCalCard, openClashesModal,
     openWishModal, toggleWishBlock, toggleWishMonth, deleteWishConfirm, deleteAllWishesConfirm,
     _wishToggleDay, _wishSelectAll, _wishClearSel, _wishField, _wishSetMode, _wishApply,
     openApplyModal, _setApplyMode,

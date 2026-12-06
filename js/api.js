@@ -240,6 +240,16 @@ const Api = (() => {
     return data;
   }
 
+  // Пересечения смен (один человек на разных ПВЗ в одно время) за месяц; считает база (shift_overlaps).
+  // Не критично для работы: если функции в базе ещё нет, возвращаем пустой список.
+  async function getShiftOverlaps(year, month) {
+    const mm = String(month + 1).padStart(2, "0");
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    const { data, error } = await client.rpc("shift_overlaps", { p_from: `${year}-${mm}-01`, p_to: `${year}-${mm}-${String(lastDay).padStart(2, "0")}` });
+    if (error) { console.warn("Пересечения смен не загрузились:", error.message); return []; }
+    return data || [];
+  }
+
   // Смены сотрудника начиная с даты (для «ближайшей смены»): не зависит от открытого в приложении месяца
   async function getUpcomingShifts(employeeId, fromDate, limit = 6) {
     const { data, error } = await client
@@ -707,7 +717,7 @@ const Api = (() => {
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe,
     getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, bulkCreateFreeMonth,
-    getShiftsForMonth, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
+    getShiftsForMonth, getShiftOverlaps, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,
     getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getAcceptance, upsertAcceptance, setAcceptanceStatus, setAcceptanceShares, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,

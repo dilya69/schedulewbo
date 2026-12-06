@@ -19,7 +19,7 @@ const Admin = (() => {
   const now = new Date();
   const S = {
     me: null, sec: "cal", pvzId: null, year: now.getFullYear(), month: now.getMonth(),
-    sel: now.getDate(), pvz: [], shifts: [], employees: [], requests: [], q: "", busy: false,
+    sel: now.getDate(), pvz: [], shifts: [], overlaps: [], employees: [], requests: [], q: "", busy: false,
     closed: {},
   };
   try { S.closed = JSON.parse(localStorage.getItem("adm-closed") || "{}"); } catch (e) { /* без памяти */ }
@@ -101,7 +101,7 @@ const Admin = (() => {
   // смены на сегодня живут отдельно от просматриваемого месяца: блок «Сегодня» виден всегда
   const monthKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
   async function loadShifts() {
-    S.shifts = await Api.getShiftsForMonth(S.year, S.month);
+    [S.shifts, S.overlaps] = await Promise.all([Api.getShiftsForMonth(S.year, S.month), Api.getShiftOverlaps(S.year, S.month)]);
     if (S.year === new Date().getFullYear() && S.month === new Date().getMonth()) { S.todayShifts = S.shifts; S.todayKey = monthKey(new Date()); }
   }
   async function loadToday() {
@@ -143,6 +143,7 @@ const Admin = (() => {
       loadToday().catch(() => {}).finally(() => { S.todayLoading = false; if (S.sec === "cal") render(); });
     }
     const list = (S.todayShifts || []).filter((s) => s.shift_date === k);
+    const todayClash = isCurrentMonth() ? clashIds() : new Set();
     const groups = [];
     const byKey = {};
     S.pvz.forEach((p) => {
@@ -161,7 +162,8 @@ const Admin = (() => {
         const chips = sh.map((s) => {
           if (!s.employee_id) return s.status === "pending" ? '<span class="ch pend">? есть отклики</span>' : '<span class="ch q">? свободна</span>';
           const lb = timeLabel(s, p);
-          return `<span class="ch" style="background:${tint(p.color, 42)}">${esc(s.employees?.full_name || "?")}${lb ? ` <i>${lb}</i>` : ""}</span>`;
+          const bad = todayClash.has(s.id);
+          return `<span class="ch${bad ? " clash" : ""}" style="background:${tint(p.color, 42)}">${bad ? "⚠ " : ""}${esc(s.employees?.full_name || "?")}${lb ? ` <i>${lb}</i>` : ""}</span>`;
         }).join("");
         return `<button class="trow ${p.id === S.pvzId ? "on" : ""}" data-tp="${p.id}" style="border-left-color:${p.color};${p.id === S.pvzId ? `background:${tint(p.color, 14)}` : ""}" data-tip="Открыть график этого ПВЗ">
           <span class="mtag ${p.marketplace === "wb" ? "wb" : "ozon"}">${p.marketplace === "wb" ? "WB" : "Ozon"}</span>
@@ -200,6 +202,22 @@ const Admin = (() => {
       const wd = WD[new Date(S.year, S.month, g.d).getDay()];
       return `<div class="attd">${wd}, ${g.d} ${MONTHS_GEN[S.month]}</div>` + g.items.map((x) =>
         `<button class="attrow" data-attgo="${x.p.id}|${g.d}" style="border-left-color:${x.p.color}"><i class="dot" style="background:${x.p.color}"></i><span class="attn">${esc(pvzTitle(x.p))}</span><span class="attst ${x.free ? "fr" : ""}">${x.free ? "свободная смена" : "никого"}</span></button>`).join("");
+    }).join("");
+    show(body);
+  }
+
+  // ---------- Пересечения: один человек в одно время на разных ПВЗ (считает база, shift_overlaps) ----------
+  const clashIds = () => new Set((S.overlaps || []).flatMap((o) => [o.a_id, o.b_id]));
+  const hhmm = (t) => String(t).slice(0, 5);
+  function openClashes() {
+    const list = S.overlaps || [];
+    const show = (b) => { modal("Пересечения смен", b); };
+    if (!list.length) return show('<div class="mut" style="padding:8px 0">Пересечений нет 👍</div>');
+    const pv = (id) => S.pvz.find((x) => x.id === id);
+    const body = `<div class="mut" style="margin-bottom:10px">${MONTHS[S.month]}: ${list.length} ${list.length === 1 ? "пересечение" : "пересечений"}. Один человек в одно время на двух ПВЗ. Нажмите, чтобы перейти.</div>` + list.map((o) => {
+      const d = +o.shift_date.slice(8, 10);
+      const row = (pid, name, a, b) => `<button class="attrow" data-attgo="${pid}|${d}" style="border-left-color:${pv(pid)?.color || "#ccc"}"><i class="dot" style="background:${pv(pid)?.color || "#ccc"}"></i><span class="attn">${esc(name)}</span><span class="attst fr">${hhmm(a)}–${hhmm(b)}</span></button>`;
+      return `<div class="attd">${esc(o.employee_name)}, ${WD[new Date(S.year, S.month, d).getDay()].toLowerCase()}, ${d} ${MONTHS_GEN[S.month]}</div>${row(o.a_pvz_id, o.a_pvz, o.a_start, o.a_end)}${row(o.b_pvz_id, o.b_pvz, o.b_start, o.b_end)}`;
     }).join("");
     show(body);
   }
@@ -316,6 +334,7 @@ const Admin = (() => {
     const offset = first === 0 ? 6 : first - 1;
     const n = daysIn();
     const prevN = new Date(S.year, S.month, 0).getDate();
+    const clash = clashIds();
     let total = 0, free = 0, cells = "";
     for (let d = 1; d <= n; d++) dayShifts(p.id, d).forEach((s) => (s.employee_id ? total++ : free++));
 
@@ -325,7 +344,8 @@ const Admin = (() => {
       const chips = inM ? dayShifts(p.id, d).map((s) => {
         if (!s.employee_id) return s.status === "pending" ? '<div class="ch pend">? есть отклики</div>' : '<div class="ch q">? свободна</div>';
         const lb = timeLabel(s, p);
-        return `<div class="ch" style="background:${tint(c, 42)}">${esc(s.employees?.full_name || "?")}${lb ? ` <i>${lb}</i>` : ""}</div>`;
+        const bad = clash.has(s.id);
+        return `<div class="ch${bad ? " clash" : ""}" style="background:${tint(c, 42)}"${bad ? ' data-tip="Этот человек в это время ещё на другом ПВЗ"' : ""}>${bad ? "⚠ " : ""}${esc(s.employees?.full_name || "?")}${lb ? ` <i>${lb}</i>` : ""}</div>`;
       }).join("") : "";
       const today = inM && isCurrentMonth() && d === now.getDate();
       cells += `<div class="c ${inM ? "" : "dim"} ${today ? "today" : ""}" ${inM ? `data-d="${d}"` : ""} style="background:${inM ? "rgba(255,255,255,.72)" : tint(c, 14)};${inM && d === S.sel ? `outline:2px solid ${c};outline-offset:-2px` : ""}"><span class="n">${num}</span>${chips}</div>`;
@@ -343,7 +363,7 @@ const Admin = (() => {
       <div class="stp"><button data-m="-1" data-tip="Предыдущий месяц">‹</button><button data-today style="font-size:13px;padding:0 10px" data-tip="К сегодняшнему дню">Сегодня</button><button data-m="1" data-tip="Следующий месяц">›</button></div></div>
       <div class="ag"><button data-act="shift-bulk:" data-tip="Несколько сотрудников, дней и ПВЗ за раз">Несколько смен сразу</button><button data-freemonth data-tip="Создать свободные смены на дни, где смен ещё нет">Создать свободные смены</button><button data-sync data-tip="Загрузить график из файла по ссылкам автоимпорта">Обновить из Excel</button></div></div>
       ${todayBlock()}<div class="nets"><div class="netrow"><span class="net">WB</span>${pvzTabs("wb")}</div><div class="netrow"><span class="net">Ozon</span>${pvzTabs("ozon")}</div></div>
-      <div class="layout"><div><div class="sum"><span class="pill">${total} смен</span>${(() => { const n = attention().length; return n ? `<button class="pill att" data-att data-tip="Дни, где на ПВЗ никого нет">⚠ Требует внимания: ${n}</button>` : `<span class="pill attok" data-tip="Везде кто-то есть">✓ Всё закрыто</span>`; })()}<span class="pill" data-tip="Смены без сотрудника, на них можно откликнуться" style="background:#FFF4DC;color:#7A4B00;border-color:#F0D79A">${free} свободных</span></div>
+      <div class="layout"><div><div class="sum"><span class="pill">${total} смен</span>${(() => { const n = attention().length; return n ? `<button class="pill att" data-att data-tip="Дни, где на ПВЗ никого нет">⚠ Требует внимания: ${n}</button>` : `<span class="pill attok" data-tip="Везде кто-то есть">✓ Всё закрыто</span>`; })()}${S.overlaps.length ? `<button class="pill att" data-clash data-tip="Один человек в одно время на двух ПВЗ">⚠ Пересечения: ${S.overlaps.length}</button>` : ""}<span class="pill" data-tip="Смены без сотрудника, на них можно откликнуться" style="background:#FFF4DC;color:#7A4B00;border-color:#F0D79A">${free} свободных</span></div>
       <div class="card calbox" style="background:${tint(c, 10)}"><div class="grid" style="margin-bottom:6px">${["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((x) => `<div class="dow">${x}</div>`).join("")}</div><div class="grid">${cells}</div></div></div>
       <div class="card side"><div style="display:flex;align-items:center;gap:8px"><i class="dot" style="background:${c}"></i><b style="font-size:16px">${dow}, ${sel} ${MONTHS_GEN[S.month]}</b></div>
       <div class="mut" style="margin:2px 0 16px">${esc(pvzTitle(p))}</div>
@@ -540,16 +560,17 @@ const Admin = (() => {
   function onClick(e) {
     if (e.target.closest("[data-mclose]")) return closeModal();
     // клик мимо панели, по пустому месту (не по кнопке, ссылке, полю и т. п.)
-    if ($("modal")?.classList.contains("on") && e.target.isConnected && !e.target.closest("#modal, button, a, input, select, textarea, label, [data-act], [data-s], [data-p], [data-d], [data-c], [data-x], [data-q], [data-add], [data-today], [data-m], [data-g], [data-rail], [data-fs], [data-tp], [data-att], [data-attgo], .cedit, #toast, .toast")) return closeModal();
+    if ($("modal")?.classList.contains("on") && e.target.isConnected && !e.target.closest("#modal, button, a, input, select, textarea, label, [data-act], [data-s], [data-p], [data-d], [data-c], [data-x], [data-q], [data-add], [data-today], [data-m], [data-g], [data-rail], [data-fs], [data-tp], [data-att], [data-clash], [data-attgo], .cedit, #toast, .toast")) return closeModal();
     const a = e.target.closest("[data-act]");
     if (a) {
       const [name, ...rest] = a.dataset.act.split(":");
       if (ACTS[name]) return void ACTS[name](rest.join(":"), a, e);
     }
-    const t = e.target.closest("[data-rail],[data-g],[data-s],[data-p],[data-d],[data-c],[data-x],[data-q],[data-add],[data-today],[data-m],[data-freemonth],[data-sync],[data-ra],[data-rr],[data-addpvz],[data-fs],[data-tp],[data-att],[data-attgo]");
+    const t = e.target.closest("[data-rail],[data-g],[data-s],[data-p],[data-d],[data-c],[data-x],[data-q],[data-add],[data-today],[data-m],[data-freemonth],[data-sync],[data-ra],[data-rr],[data-addpvz],[data-fs],[data-tp],[data-att],[data-clash],[data-attgo]");
     if (!t) return;
     const d = t.dataset;
     if (d.att !== undefined) openAttention();
+    else if (d.clash !== undefined) openClashes();
     else if (d.attgo) { const [pid, dd] = d.attgo.split("|"); S.pvzId = pid; S.sel = +dd; try { localStorage.setItem("adm-pvz", pid); } catch (_) { /* */ } render(); }
     else if (d.tp) openToday(d.tp);
     else if (d.rail) { S.rail = !S.rail; try { localStorage.setItem("adm-rail", S.rail ? "1" : "0"); } catch (_) { /* */ } hideRt(); $("side").innerHTML = nav(); }

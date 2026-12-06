@@ -923,11 +923,14 @@ const App = (() => {
   }
 
   // Подгоняет размер каждого имени в календаре: самый крупный шрифт, при котором имя помещается
-  // в ячейку целиком. Если не влезает даже при минимальном шрифте (очень длинное имя), оно
-  // переносится на две строки: имена никогда не обрезаются многоточием.
-  const CHIP_FS_MIN = 7, CHIP_FS_MAX = 12;
+  // в ячейку целиком, без обрезки. Чем мельче шрифт, тем он тоньше и плотнее, чтобы читался.
+  // Не влезло даже мелким: имя из нескольких слов переносится по пробелам, а длинное слово
+  // продолжает уменьшаться до крайнего предела (CHIP_FS_FLOOR), но никогда не рвётся посреди слова.
+  const CHIP_FS_MAX = 12, CHIP_FS_MIN = 7, CHIP_FS_FLOOR = 5;
   function chipNeed(c, fs) {
     c.style.fontSize = fs + "px";
+    c.style.fontWeight = fs < 7.5 ? "500" : fs < 9 ? "600" : "";
+    c.style.letterSpacing = fs < 7.5 ? "-0.3px" : fs < 9 ? "-0.2px" : "";
     c.style.width = "max-content";
     const w = c.getBoundingClientRect().width;
     c.style.width = "";
@@ -935,24 +938,20 @@ const App = (() => {
   }
   function fitChipNames() {
     document.querySelectorAll(".pc-grid .name-chip").forEach((c) => {
-      const avail = c.parentElement ? c.parentElement.clientWidth - 4 : 0; // 2px отступа с каждой стороны
+      const avail = c.parentElement ? c.parentElement.clientWidth - 2 : 0; // 1px отступа с каждой стороны
       if (avail <= 0) return;
       c.classList.remove("wrap");
-      c.style.fontWeight = ""; c.style.letterSpacing = "";
       const need10 = chipNeed(c, 10);
       if (need10 <= 0) return;
-      let fs = Math.max(CHIP_FS_MIN, Math.min(CHIP_FS_MAX, Math.floor(10 * (avail / need10) * 0.94 * 2) / 2));
+      let fs = Math.max(CHIP_FS_FLOOR, Math.min(CHIP_FS_MAX, Math.floor(10 * (avail / need10) * 0.96 * 2) / 2));
       // проверка по факту: если всё равно не влезает (шрифт, округления), уменьшаем шагами
-      let guard = 20;
-      while (fs > CHIP_FS_MIN && chipNeed(c, fs) > avail - 1 && guard-- > 0) fs -= 0.5;
-      c.style.fontSize = fs + "px";
-      if (fs <= CHIP_FS_MIN && chipNeed(c, fs) > avail - 1) {
-        c.style.fontSize = "";
-        c.classList.add("wrap");
-        return;
+      let guard = 40;
+      while (fs > CHIP_FS_FLOOR && chipNeed(c, fs) > avail && guard-- > 0) fs -= 0.5;
+      chipNeed(c, fs);
+      if (fs < CHIP_FS_MIN && /\s/.test(c.textContent.trim())) {
+        c.style.fontSize = ""; c.style.fontWeight = ""; c.style.letterSpacing = "";
+        c.classList.add("wrap"); // «Анастасия М» → две строки по пробелу
       }
-      // у длинных имён шрифт помельче: делаем его чуть плотнее, чтобы читался
-      c.style.letterSpacing = fs < 9 ? "-0.2px" : "";
     });
   }
   let chipFitTimer = null;

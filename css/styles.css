@@ -1520,7 +1520,7 @@ button.sat-body:active { transform: none; scale: 0.94; }
 /* ---------- КАЛЕНДАРЬ: карточка ПВЗ в стиле профиля ----------
    Как профиль и «ближайшая смена», карточка всегда тёмная с белым текстом (фон по площадке: .ns-wb / .ns-ozon).
    Цвет ПВЗ — точка у названия, цвет сотрудника — плашка его имени в ячейке. */
-.pc-card { position: relative; overflow: hidden; border-radius: 22px; margin: 0 0 12px; padding: 12px 8px; color: #fff; }
+.pc-card { position: relative; overflow: hidden; border-radius: 22px; margin: 0 0 12px; padding: 12px 4px; color: #fff; }
 .pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; cursor: pointer; }
 .pc-name { display: flex; align-items: center; min-width: 0; font-weight: 800; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-dot { flex-shrink: 0; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--pvz, #8e8e93); box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
@@ -1533,9 +1533,9 @@ button.sat-body:active { transform: none; scale: 0.94; }
 .pc-body { margin-top: 10px; }
 .pc-card.folded .pc-body { display: none; }
 
-.pc-wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-bottom: 3px; text-align: center; font-size: 10px; font-weight: 600; opacity: .6; }
-.pc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
-.pc-day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; min-height: 58px; padding: 3px 2px 4px; overflow: hidden; border-radius: 10px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.12); cursor: pointer; transition: transform .15s; }
+.pc-wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-bottom: 3px; text-align: center; font-size: 10px; font-weight: 600; opacity: .6; }
+.pc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.pc-day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; min-height: 58px; padding: 3px 1px 4px; overflow: hidden; border-radius: 10px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.12); cursor: pointer; transition: transform .15s; }
 .pc-day:active { transform: scale(.96); }
 .pc-day.empty { visibility: hidden; cursor: default; }
 .pc-n { font-size: 11px; line-height: 1.2; opacity: .65; }
@@ -1547,7 +1547,7 @@ button.sat-body:active { transform: none; scale: 0.94; }
 .pc-day.spot { border: 2px solid #ffb300; box-shadow: 0 0 0 3px #ffd166; animation: spot-pulse 1.2s ease-in-out infinite; z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .pc-day.spot { animation: none; } }
 
-.pc-sh { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; padding: 1px 2px 2px; border: 0; border-radius: 5px; background: var(--pc, #8e8e93); color: #fff; font: inherit; line-height: 1.1; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
+.pc-sh { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; padding: 1px 1px 2px; border: 0; border-radius: 5px; background: var(--pc, #8e8e93); color: #fff; font: inherit; line-height: 1.1; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
 .pc-sh b { display: block; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .pc-sh em { font-style: normal; font-size: 9px; line-height: 1.15; white-space: nowrap; opacity: .92; }
 .pc-sh.mine { box-shadow: inset 0 0 0 1.5px #fff; }
@@ -1557,8 +1557,8 @@ button.sat-body:active { transform: none; scale: 0.94; }
 .pc-free b { font-size: 13px; font-weight: 800; }
 .pc-sh:active { transform: scale(.94); }
 .pc-more { font-size: 10px; font-weight: 700; opacity: .75; }
-/* очень длинное имя, которое не влезло даже мелким шрифтом: две строки вместо обрезки */
-.pc-sh .name-chip.wrap { font-size: 8px; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+/* имя из нескольких слов, не влезшее даже мелким шрифтом: две строки по пробелу (слова не рвём) */
+.pc-sh .name-chip.wrap { font-size: 8px; line-height: 1.05; white-space: normal; overflow-wrap: normal; text-align: center; }
 
 .pc-foot { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; font-size: 11px; opacity: .9; }
 .pc-bar { flex: 1; height: 5px; overflow: hidden; border-radius: 3px; background: rgba(255,255,255,.18); }

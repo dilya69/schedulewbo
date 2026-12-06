@@ -813,8 +813,8 @@ const App = (() => {
       ? `App.openShiftRequestsModal('${shift.id}')`
       : `App.openApplyModal('${shift.id}')`;
     const cls = shift.status === "pending" ? "pc-wait" : "pc-free";
-    const label = shift.status === "pending" ? "отклик" : "+";
-    return `<button type="button" class="pc-sh ${cls}" onclick="event.stopPropagation(); ${act}"><b>${label}</b>${time}</button>`;
+    const label = shift.status === "pending" ? `<b class="name-chip">отклик</b>` : `<b>+</b>`; // слово подгоняется по ширине, как имена
+    return `<button type="button" class="pc-sh ${cls}" onclick="event.stopPropagation(); ${act}">${label}${time}</button>`;
   }
 
   function renderCalendar() {

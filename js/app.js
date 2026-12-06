@@ -78,6 +78,7 @@ const App = (() => {
     wishes: [],
     wishOpen: false,
     calFolded: {}, // свёрнутые карточки ПВЗ во вкладке «Календарь»
+    calScroll: {}, // положение горизонтальной прокрутки календаря по ПВЗ
     next: { list: [], mates: [] },
   };
 
@@ -900,8 +901,10 @@ const App = (() => {
         </header>
         ${stats ? `<div class="pc-stats">${stats}</div>` : ""}
         <div class="pc-body">
-          <div class="pc-wd">${WD_SHORT.map((w) => `<span>${w}</span>`).join("")}</div>
-          <div class="pc-grid">${cells}</div>
+          <div class="pc-scroll" data-pvz="${pvz.id}"><div class="pc-cols">
+            <div class="pc-wd">${WD_SHORT.map((w) => `<span>${w}</span>`).join("")}</div>
+            <div class="pc-grid">${cells}</div>
+          </div></div>
           <div class="pc-foot"><span>Закрыто людьми</span><div class="pc-bar"><span style="width:${pct}%"></span></div><span>${closedDays} из ${daysInMonth}</span></div>
         </div>
       </section>`;
@@ -910,15 +913,36 @@ const App = (() => {
     html += `</div>`;
     container.innerHTML = html;
     refreshIcons();
+    syncCalScroll();
     applySpot();
     fitChipNames();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitChipNames);
   }
 
+  // Календарь шире экрана: колонки одинаковой ширины, лишнее пролистывается вправо внутри карточки.
+  // Положение прокрутки запоминаем по ПВЗ, чтобы перерисовка (после правки смены и т. п.) его не сбрасывала.
+  function updateScrollHint(el) {
+    el.classList.toggle("more", el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }
+  function syncCalScroll() {
+    document.querySelectorAll("#calendarContainer .pc-scroll").forEach((el) => {
+      el.scrollLeft = state.calScroll[el.dataset.pvz] || 0;
+      updateScrollHint(el);
+    });
+  }
+  // scroll не всплывает, поэтому слушаем на фазе перехвата, один раз на всё приложение
+  document.addEventListener("scroll", (e) => {
+    const el = e.target;
+    if (!el.classList || !el.classList.contains("pc-scroll")) return;
+    state.calScroll[el.dataset.pvz] = el.scrollLeft;
+    updateScrollHint(el);
+  }, { capture: true, passive: true });
+
   // Сворачивает карточку ПВЗ до шапки; состояние держится, пока приложение открыто
   function toggleCalCard(pvzId) {
     state.calFolded[pvzId] = !state.calFolded[pvzId];
     document.querySelector(`#calendarContainer .pc-card[data-pvz="${pvzId}"]`)?.classList.toggle("folded", state.calFolded[pvzId]);
+    syncCalScroll();
     fitChipNames(); // у скрытой карточки ширина ячеек была нулевой, пересчитываем после раскрытия
   }
 

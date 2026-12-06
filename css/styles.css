@@ -1751,3 +1751,6 @@ button.sat-body:not(:disabled) { box-shadow: 0 0 14px rgba(255, 209, 102, .65); 
 .day-cell.spot { border: 2px solid #ffb300; box-shadow: 0 0 0 3px #ffd166; animation: spot-pulse 1.2s ease-in-out infinite; position: relative; z-index: 2; }
 @keyframes spot-pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 209, 102, .35); } }
 @media (prefers-reduced-motion: reduce) { .day-cell.spot { animation: none; } }
+/* Спутник на орбите крутится через transform: общее «сжатие» кнопки при нажатии меняло ему базовый transform, и значок кувыркался.
+   Сжимаем отдельным свойством scale. */
+button.sat-body:active { transform: none; scale: 0.94; }

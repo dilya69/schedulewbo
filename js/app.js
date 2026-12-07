@@ -198,9 +198,19 @@ const App = (() => {
   }
 
   // ---------------- УТИЛИТЫ ----------------
+  // ведущий эмодзи в тексте тоста заменяем иконкой (✅ → галочка, 🚫 → ошибка и т.д.)
+  const TOAST_ICONS = { "✅": "check", "🚫": "alert-circle", "⚠️": "alert-triangle", "⏳": "loader", "🗑️": "trash-2", "⏸": "pause" };
   function toast(msg) {
     const el = document.getElementById("toast");
-    el.textContent = msg;
+    let text = String(msg ?? ""), icon = "";
+    for (const k of Object.keys(TOAST_ICONS)) {
+      if (text.startsWith(k)) { icon = TOAST_ICONS[k]; text = text.slice(k.length).trim(); break; }
+    }
+    el.classList.toggle("err", icon === "alert-circle" || icon === "alert-triangle");
+    el.replaceChildren();
+    if (icon) { const i = document.createElement("i"); i.setAttribute("data-lucide", icon); el.append(i); }
+    el.append(document.createTextNode(text));
+    if (icon) refreshIcons();
     el.classList.add("show");
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.remove("show"), 2600);
@@ -3754,6 +3764,30 @@ const App = (() => {
   document.getElementById("modalOverlay").addEventListener("click", (e) => {
     if (e.target.id === "modalOverlay") closeModal();
   });
+
+  // шторка закрывается свайпом вниз: за верхнюю полоску или когда содержимое прокручено до верха
+  (() => {
+    const box = document.getElementById("modalBox");
+    let y0 = null, dy = 0;
+    box.addEventListener("touchstart", (e) => {
+      if (box.classList.contains("emp-box")) return;
+      const inHandle = e.touches[0].clientY - box.getBoundingClientRect().top < 28;
+      y0 = (inHandle || box.scrollTop <= 0) ? e.touches[0].clientY : null;
+      dy = 0;
+    }, { passive: true });
+    box.addEventListener("touchmove", (e) => {
+      if (y0 === null) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy > 0 && box.scrollTop <= 0) { box.style.transition = "none"; box.style.transform = `translateY(${dy}px)`; }
+    }, { passive: true });
+    box.addEventListener("touchend", () => {
+      if (y0 === null) return;
+      box.style.transition = "";
+      if (dy > 110) closeModal();
+      box.style.transform = "";
+      y0 = null; dy = 0;
+    });
+  })();
 
   return {
     init, switchTab, toggleAdmin, updateAdminBadge, changeMonth, switchMarket,

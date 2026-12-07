@@ -474,3 +474,8 @@ body[class*="theme-ny-"] .modal-box h3 { font-family: "Lobster", "Segoe Script",
     body[class*="theme-ny-"] .pc-wd::after,
     body[class*="theme-ny-"] .nav-item.active .icon::after { animation: none; }
 }
+
+/* снежинки по краям названия месяца не переносятся на вторую строку */
+body[class*="theme-ny-"] .month-nav .month-label { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; white-space: nowrap; gap: 4px; min-width: 0; overflow: hidden; }
+body[class*="theme-ny-"] .month-nav .month-label::before, body[class*="theme-ny-"] .month-nav .month-label::after { flex-shrink: 0; margin: 0 3px; vertical-align: baseline; }
+body[class*="theme-ny-"] .month-nav .month-label span { overflow: hidden; text-overflow: ellipsis; }

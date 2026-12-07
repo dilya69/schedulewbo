@@ -749,8 +749,10 @@ const App = (() => {
       const ava = emp ? avatarInnerHtml(emp, emp.avatar_emoji || name[0] || "?") : `<span>${escapeHtml(name[0] || "?")}</span>`;
       return `<div class="tw-row${phase === "over" ? " done" : ""}"${emp ? ` onclick="App.goToEmployee('${emp.id}')"` : ""}>
         <span class="tw-ava" style="background:${colorForName(name)}">${ava}</span>
-        <span class="tw-name">${escapeHtml(name)}</span>${phase === "going" ? `<span class="tw-live" title="Сейчас на смене"></span>` : ""}
-        <span class="tw-time">${shiftTimeLabel(s)}</span>
+        <span class="tw-main">
+          <span class="tw-name">${escapeHtml(name)}${phase === "going" ? `<span class="tw-live" title="Сейчас на смене"></span>` : ""}</span>
+          <span class="tw-time">${ico("clock")}${shiftTimeLabel(s)}</span>
+        </span>
         ${tgUsername ? `<button type="button" class="tw-chat" onclick="event.stopPropagation(); App.openChat('${tgUsername}')" aria-label="Написать">${ico("message-circle")}</button>` : ""}
       </div>`;
     };

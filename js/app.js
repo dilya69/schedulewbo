@@ -220,6 +220,67 @@ const App = (() => {
     el.classList.add("show");
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.remove("show"), 2600);
+    // лёгкий отклик на сохранение, удаление и ошибку: один раз здесь, а не в каждом обработчике
+    if (icon === "check") haptic("success");
+    else if (icon === "trash-2") haptic("light");
+    else if (icon === "alert-circle" || icon === "alert-triangle") haptic("error");
+  }
+
+  // вибрация Telegram: success / warning / error или лёгкий удар (light / medium)
+  function haptic(kind = "light") {
+    try {
+      const h = window.Telegram?.WebApp?.HapticFeedback;
+      if (!h) return;
+      if (kind === "success" || kind === "warning" || kind === "error") h.notificationOccurred(kind);
+      else h.impactOccurred(kind);
+    } catch (_) {}
+  }
+
+  // ---------------- ПОДТВЕРЖДЕНИЕ В ШТОРКЕ ----------------
+  // ask({ title, text, confirmLabel, icon, danger }) → Promise<boolean>.
+  // Маленькая шторка поверх любого окна вместо системного confirm().
+  let askDone = null;
+  function ask({ title, text = "", confirmLabel = "Удалить", icon = "trash-2", danger = true }) {
+    askDone?.(false); // предыдущее подтверждение, если оно ещё висит
+    const overlay = document.getElementById("confirmOverlay");
+    const box = document.getElementById("confirmBox");
+    box.innerHTML = `
+      <div class="confirm-icon ${danger ? "danger" : ""}">${ico(icon)}</div>
+      <h3>${escapeHtml(title)}</h3>
+      ${text ? `<p class="confirm-text">${escapeHtml(text)}</p>` : ""}
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel">Отмена</button>
+        <button type="button" class="${danger ? "btn-danger" : "btn-confirm"}">${escapeHtml(confirmLabel)}</button>
+      </div>`;
+    return new Promise((resolve) => {
+      const finish = (ok) => {
+        if (askDone !== finish) return;
+        askDone = null;
+        overlay.classList.remove("show");
+        resolve(ok);
+      };
+      askDone = finish;
+      box.querySelector(".btn-cancel").onclick = () => finish(false);
+      box.querySelector(".modal-actions button:last-child").onclick = () => finish(true);
+      overlay.classList.add("show");
+      haptic(danger ? "warning" : "light");
+      refreshIcons();
+    });
+  }
+
+  // пустое состояние: иконка, фраза и (если есть что сделать) кнопка
+  function emptyState({ icon, title, text = "", action = null }) {
+    return `<div class="empty-state">
+      <div class="empty-ico">${ico(icon)}</div>
+      <div class="empty-title">${escapeHtml(title)}</div>
+      ${text ? `<div class="empty-text">${escapeHtml(text)}</div>` : ""}
+      ${action ? `<button type="button" class="empty-btn" onclick="${action.onclick}">${action.icon ? ico(action.icon) : ""}${escapeHtml(action.label)}</button>` : ""}
+    </div>`;
+  }
+
+  // секция-карточка внутри формы
+  function formSection(title, icon, body) {
+    return `<section class="form-sec"><div class="form-sec-title">${ico(icon)}<span>${escapeHtml(title)}</span></div>${body}</section>`;
   }
 
   function escapeHtml(s) {
@@ -466,13 +527,15 @@ const App = (() => {
     }) || null;
   }
 
-  function confirmConflictOrCancel(employeeId, date, start, end, excludeShiftId, actionLabel) {
+  async function confirmConflictOrCancel(employeeId, date, start, end, excludeShiftId, actionLabel) {
     const conflict = findConflict(employeeId, date, start, end, excludeShiftId);
     if (!conflict) return true;
     const pvzC = state.pvz.find((p) => p.id === conflict.pvz_id);
-    return confirm(
-      `⚠️ У этого сотрудника уже есть смена в это время:\n${pvzC?.name || "?"} • ${conflict.start_time.slice(0,5)}–${conflict.end_time.slice(0,5)}\n\nЧеловек не может быть в двух местах одновременно. Всё равно ${actionLabel}?`
-    );
+    return ask({
+      icon: "triangle-alert", danger: false, confirmLabel: "Всё равно",
+      title: "Смены пересекаются",
+      text: `У сотрудника уже есть смена в это время: ${pvzC?.name || "?"}, ${conflict.start_time.slice(0,5)}–${conflict.end_time.slice(0,5)}. Человек не может быть в двух местах сразу. Всё равно ${actionLabel}?`,
+    });
   }
 
   // ---------------- CSV ----------------
@@ -1154,7 +1217,9 @@ const App = (() => {
             </div>
             <div class="switch-small ${state.wishEnabled ? "active" : ""}" onclick="App.toggleWishMonth()"></div>
           </div>
-          ${cards || `<div class="center-msg">Пожеланий на ${escapeHtml(monthName)} пока нет</div>`}
+          ${cards || emptyState(state.wishEnabled
+            ? { icon: "message-square", title: "Пожеланий пока нет", text: `Сотрудники ещё не прислали пожелания на ${monthName.toLowerCase()}` }
+            : { icon: "message-square-off", title: "Приём выключен", text: "Сотрудники не могут отправлять пожелания", action: { label: "Включить приём", icon: "toggle-right", onclick: "App.toggleWishMonth()" } })}
           ${state.wishes.length > 1 ? `<button class="wish-clear-all" onclick="App.deleteAllWishesConfirm()"><i data-lucide="trash-2"></i> Очистить всё за ${escapeHtml(monthName)}</button>` : ""}
         </div>
       </div>`;
@@ -1196,7 +1261,7 @@ const App = (() => {
 
   async function deleteWishConfirm(id) {
     const w = state.wishes.find((x) => x.id === id);
-    if (!confirm(`Удалить пожелания: ${fullName(w?.employees) || "сотрудник"}?`)) return;
+    if (!(await ask({ title: "Удалить пожелания?", text: fullName(w?.employees) || "Сотрудник" }))) return;
     try {
       await Api.deleteWish(id);
       state.wishes = state.wishes.filter((x) => x.id !== id);
@@ -1208,7 +1273,7 @@ const App = (() => {
   }
 
   async function deleteAllWishesConfirm() {
-    if (!confirm(`Удалить ВСЕ пожелания за ${MONTHS[state.month]} (${state.wishes.length} шт.)?`)) return;
+    if (!(await ask({ title: "Удалить все пожелания?", text: `За ${MONTHS[state.month].toLowerCase()}: ${state.wishes.length} шт.`, confirmLabel: "Удалить все" }))) return;
     try {
       await Api.deleteAllWishes(wishMonthKey());
       state.wishes = [];
@@ -1384,7 +1449,7 @@ const App = (() => {
         return toast("Начало должно быть раньше конца");
       }
 
-      if (!confirmConflictOrCancel(state.employee.id, shift.shift_date, applyStart, applyEnd, shiftId, "откликнуться")) return;
+      if (!(await confirmConflictOrCancel(state.employee.id, shift.shift_date, applyStart, applyEnd, shiftId, "откликнуться"))) return;
 
       try {
         if (mode === "custom") {
@@ -1549,7 +1614,7 @@ const App = (() => {
       const custom_amount = amountInput.dataset.touched === "1" ? Number(amountInput.value) : null;
 
       if (!start || !end || start >= end) return toast("Начало должно быть раньше конца");
-      if (employeeId && !isShortNow && !confirmConflictOrCancel(employeeId, dStr, start, end, shiftId, "назначить")) return;
+      if (employeeId && !isShortNow && !(await confirmConflictOrCancel(employeeId, dStr, start, end, shiftId, "назначить"))) return;
 
       try {
         await Api.upsertShift({
@@ -1609,7 +1674,7 @@ const App = (() => {
   }
 
   async function deleteShiftConfirm(shiftId, pvzId, day) {
-    if (!confirm("Удалить эту смену?")) return;
+    if (!(await ask({ title: "Удалить смену?", text: "Действие нельзя отменить." }))) return;
     try {
       await Api.deleteShift(shiftId);
       toast("🗑️ Смена удалена");
@@ -1672,7 +1737,7 @@ const App = (() => {
     const finalStart = useCustomTime ? r.requested_start_time : shift?.start_time;
     const finalEnd = useCustomTime ? (r.requested_end_time || shift?.end_time) : shift?.end_time;
 
-    if (!confirmConflictOrCancel(employeeId, shift?.shift_date, finalStart, finalEnd, shiftId, "одобрить")) return;
+    if (!(await confirmConflictOrCancel(employeeId, shift?.shift_date, finalStart, finalEnd, shiftId, "одобрить"))) return;
 
     try {
       if (useRequestedTime && r?.requested_start_time) {
@@ -1711,7 +1776,7 @@ const App = (() => {
 
   async function rejectAllRequests() {
     if (state.requests.length === 0) return;
-    if (!confirm(`Отклонить все заявки (${state.requests.length} шт.)? Их статус станет "отклонено", а свободные слоты без сотрудника снова станут доступны.`)) return;
+    if (!(await ask({ icon: "circle-x", title: "Отклонить все заявки?", text: `Заявок: ${state.requests.length}. Свободные слоты без сотрудника снова станут доступны.`, confirmLabel: "Отклонить все" }))) return;
     try {
       const n = await Api.rejectAllPendingRequests();
       toast(`✅ Отклонено заявок: ${n}`);
@@ -1900,7 +1965,7 @@ const App = (() => {
     ].sort((a, b) => a.date.localeCompare(b.date));
 
     if (items.length === 0) {
-      container.innerHTML = `<div class="center-msg">В этом месяце смен пока нет</div>`;
+      container.innerHTML = emptyState({ icon: "calendar-x", title: "Смен в этом месяце нет", text: "Свободные смены можно взять в календаре", action: { label: "Открыть календарь", icon: "calendar", onclick: "App.switchTab('tab1')" } });
       return;
     }
 
@@ -1930,7 +1995,7 @@ const App = (() => {
     if (!state.employee.is_admin || !state.isAdminView || state.demo) { if (badge) badge.style.display = "none"; return; }
 
     if (state.requests.length === 0) {
-      container.innerHTML = `<div class="center-msg">Нет активных заявок</div>`;
+      container.innerHTML = emptyState({ icon: "inbox", title: "Заявок нет", text: "Отклики сотрудников на свободные смены появятся здесь" });
       badge.style.display = "none";
       if (rejectAllBtn) rejectAllBtn.style.display = "none";
     } else {
@@ -2092,10 +2157,13 @@ const App = (() => {
 
   function openAddEmployeeModal() {
     openModal("Добавить сотрудника", `
-      <label>Имя в календаре (коротко)</label><input type="text" id="f_name" placeholder="Ваня">
-      <label>Полное имя (Имя Фамилия)</label><input type="text" id="f_realname" placeholder="Иван Иванов">
-      <label>Должность</label><input type="text" id="f_position" placeholder="Менеджер" value="Менеджер">
-      <label>Telegram username (без @, необязательно)</label><input type="text" id="f_username" placeholder="ivanov">
+      ${formSection("Основное", "user", `
+        <label>Имя в календаре (коротко)</label><input type="text" id="f_name" placeholder="Ваня">
+        <label>Полное имя (Имя Фамилия)</label><input type="text" id="f_realname" placeholder="Иван Иванов">`)}
+      ${formSection("Работа", "briefcase", `
+        <label>Должность</label><input type="text" id="f_position" placeholder="Менеджер" value="Менеджер">`)}
+      ${formSection("Telegram", "send", `
+        <label>Username (без @, необязательно)</label><input type="text" id="f_username" placeholder="ivanov">`)}
     `, async () => {
       const full_name = document.getElementById("f_name").value.trim();
       if (!full_name) return toast("Введите имя");
@@ -2145,23 +2213,26 @@ const App = (() => {
     const camScope = emp.help_pvz_ids?.length ? emp.help_pvz_ids : pvzAll.map((p) => p.id);
     const camBox = `<div id="f_cam_pvz" style="display:${emp.camera_access ? "" : "none"}"><label>На каких ПВЗ звать (камеры)</label>${pvzAll.map((p) => `<label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:13px;margin:4px 0;cursor:pointer"><input type="checkbox" class="f_campvz" value="${p.id}" style="width:auto;margin:0" ${camScope.includes(p.id) ? "checked" : ""}> ${escapeHtml(p.name)}</label>`).join("")}</div>`;
     openModal(`Редактировать: ${fullName(emp)}`, `
-      <label>Имя в календаре (коротко)</label><input type="text" id="f_name" value="${escapeHtml(emp.full_name)}">
-      <label>Полное имя (Имя Фамилия)</label><input type="text" id="f_realname" value="${escapeHtml(emp.real_name || "")}">
-      <label>Должность</label><input type="text" id="f_position" value="${escapeHtml(emp.position || "")}">
-      <label>Стажёр с (дата первой смены; только если в должности «стажер»)</label>
-      <input type="date" id="f_trainee_from" value="${escapeHtml(emp.trainee_from || "")}">
-      <label>Telegram username (без @)</label>
-      <input type="text" id="f_username" autocapitalize="none" autocomplete="off" placeholder="ivanov" value="${escapeHtml(emp.tg_username || "")}">
-      <label>Активен (доступ в приложение)</label>
-      <select id="f_active"><option value="true" ${emp.is_active !== false ? "selected" : ""}>Да</option><option value="false" ${emp.is_active === false ? "selected" : ""}>Нет</option></select>
-      <label>Администратор</label>
-      <select id="f_admin"><option value="false" ${!emp.is_admin ? "selected" : ""}>Нет</option><option value="true" ${emp.is_admin ? "selected" : ""}>Да</option></select>
-      <label>День рождения (ДД.ММ, необязательно)</label>
-      <input type="text" id="f_birthday" inputmode="numeric" maxlength="5" placeholder="25.03" value="${fmtBirthday(emp)}">
-      ${phoneField}
-      <label>Доступ к камерам (бот зовёт по /помогите)</label>
-      <select id="f_camera" onchange="document.getElementById('f_cam_pvz').style.display=this.value==='true'?'':'none'"><option value="false" ${!emp.camera_access ? "selected" : ""}>Нет</option><option value="true" ${emp.camera_access ? "selected" : ""}>Да</option></select>
-      ${camBox}
+      ${formSection("Основное", "user", `
+        <label>Имя в календаре (коротко)</label><input type="text" id="f_name" value="${escapeHtml(emp.full_name)}">
+        <label>Полное имя (Имя Фамилия)</label><input type="text" id="f_realname" value="${escapeHtml(emp.real_name || "")}">
+        <label>День рождения (ДД.ММ, необязательно)</label>
+        <input type="text" id="f_birthday" inputmode="numeric" maxlength="5" placeholder="25.03" value="${fmtBirthday(emp)}">
+        ${phoneField}`)}
+      ${formSection("Работа", "briefcase", `
+        <label>Должность</label><input type="text" id="f_position" value="${escapeHtml(emp.position || "")}">
+        <label>Стажёр с (дата первой смены; только если в должности «стажер»)</label>
+        <input type="date" id="f_trainee_from" value="${escapeHtml(emp.trainee_from || "")}">`)}
+      ${formSection("Доступ", "shield-check", `
+        <label>Telegram username (без @)</label>
+        <input type="text" id="f_username" autocapitalize="none" autocomplete="off" placeholder="ivanov" value="${escapeHtml(emp.tg_username || "")}">
+        <label>Активен (доступ в приложение)</label>
+        <select id="f_active"><option value="true" ${emp.is_active !== false ? "selected" : ""}>Да</option><option value="false" ${emp.is_active === false ? "selected" : ""}>Нет</option></select>
+        <label>Администратор</label>
+        <select id="f_admin"><option value="false" ${!emp.is_admin ? "selected" : ""}>Нет</option><option value="true" ${emp.is_admin ? "selected" : ""}>Да</option></select>
+        <label>Доступ к камерам (бот зовёт по /помогите)</label>
+        <select id="f_camera" onchange="document.getElementById('f_cam_pvz').style.display=this.value==='true'?'':'none'"><option value="false" ${!emp.camera_access ? "selected" : ""}>Нет</option><option value="true" ${emp.camera_access ? "selected" : ""}>Да</option></select>
+        ${camBox}`)}
     `, async () => {
       const newName = document.getElementById("f_name").value.trim();
       const newUsername = document.getElementById("f_username").value.trim().replace(/^@/, "");
@@ -2246,7 +2317,7 @@ const App = (() => {
 
   async function hardDeleteNow(id) {
     const name = state.employees.find((e) => e.id === id)?.full_name || "";
-    if (!confirm(`Удалить «${name}» ПОЛНОСТЬЮ И НЕМЕДЛЕННО? Отменить это будет нельзя.`)) return;
+    if (!(await ask({ icon: "alert-octagon", title: `Удалить «${name}» полностью?`, text: "Данные удалятся сразу, отменить нельзя.", confirmLabel: "Удалить навсегда" }))) return;
     try {
       await Api.hardDeleteEmployee(id);
       toast("✅ Удалён полностью");
@@ -2865,18 +2936,21 @@ const App = (() => {
     const endVal = (pvz.default_end_time || "21:00").slice(0, 5);
 
     openModal(`Тариф: ${pvz.name}`, `
-      <div style="font-size:11px; color:var(--text-secondary); margin-bottom:8px; line-height:1.5;">
-        Полная смена (от открытия до закрытия) — фиксированная сумма. Любая другая смена: часы × 250 ₽/ч, если началась до 17:00, и × 200 ₽/ч, если с 17:00 (ставки общие для всех ПВЗ).
-        Стажёры: полная смена 2700 ₽ (не больше суммы ПВЗ), остальные смены по 200 ₽/ч.
-      </div>
-      <label>Полная смена, ₽</label>
-      <input type="number" id="f_full_pay" min="0" value="${Number(pvz.full_shift_pay || 0)}">
-      <label>Открытие ПВЗ</label>
-      <input type="time" id="f_dstart" value="${startVal}">
-      <label>Закрытие ПВЗ</label>
-      <input type="time" id="f_dend" value="${endVal}">
-      ${pvz.marketplace === "wb" ? `<label>ID ПВЗ в WB (из файла приёмки)</label>
-      <input type="text" id="f_wb_id" inputmode="numeric" placeholder="например, 50211720" value="${escapeHtml(pvz.wb_id || "")}">` : ""}
+      ${formSection("Оплата", "wallet", `
+        <div class="form-hint">
+          Полная смена (от открытия до закрытия) — фиксированная сумма. Любая другая смена: часы × 250 ₽/ч, если началась до 17:00, и × 200 ₽/ч, если с 17:00 (ставки общие для всех ПВЗ).
+          Стажёры: полная смена 2700 ₽ (не больше суммы ПВЗ), остальные смены по 200 ₽/ч.
+        </div>
+        <label>Полная смена, ₽</label>
+        <input type="number" id="f_full_pay" min="0" value="${Number(pvz.full_shift_pay || 0)}">`)}
+      ${formSection("Часы работы", "clock", `
+        <div class="form-row2">
+          <div><label>Открытие</label><input type="time" id="f_dstart" value="${startVal}"></div>
+          <div><label>Закрытие</label><input type="time" id="f_dend" value="${endVal}"></div>
+        </div>`)}
+      ${pvz.marketplace === "wb" ? formSection("Wildberries", "package", `
+        <label>ID ПВЗ в WB (из файла приёмки)</label>
+        <input type="text" id="f_wb_id" inputmode="numeric" placeholder="например, 50211720" value="${escapeHtml(pvz.wb_id || "")}">`) : ""}
     `, async () => {
       const full_shift_pay = Number(document.getElementById("f_full_pay").value);
       const default_start_time = document.getElementById("f_dstart").value;
@@ -2950,7 +3024,7 @@ const App = (() => {
       <textarea id="f_check_body" rows="9" style="width:100%; box-sizing:border-box; padding:8px; border:1px solid var(--border); border-radius:8px; background:transparent; color:var(--text); font:inherit; font-size:13px;">${escapeHtml(def.body)}</textarea>
       <input type="hidden" id="f_check_title" value="${escapeHtml(def.title)}">
       <button class="imp-apply" id="checkSendBtn" style="margin-top:8px;" onclick="App._checkSend()"><i data-lucide="send"></i> Отправить всем</button>
-      <div id="checkStatus" style="margin-top:14px;"></div>
+      <div id="checkStatus" style="margin-top:14px;"><div class="skeleton sm"></div><div class="skeleton sm"></div></div>
     `, null);
     await _checkReload();
   }
@@ -2961,7 +3035,7 @@ const App = (() => {
     try {
       const c = await Api.getLatestScheduleCheck();
       // в день зарплаты старая сверка очищается: список «кто отметился» больше не нужен
-      if (!c || !isCheckActive(c.created_at)) { el.innerHTML = `<div class="center-msg" style="font-size:11px;">Активной сверки нет</div>`; return; }
+      if (!c || !isCheckActive(c.created_at)) { el.innerHTML = emptyState({ icon: "clipboard-check", title: "Активной сверки нет", text: "Отправьте сообщение сотрудникам, здесь появятся отметки", action: { label: "Отправить сверку", icon: "send", onclick: "App._checkSend()" } }); return; }
       const rank = (r) => (r.status === "ok" ? 1 : 0);
       const reps = c.replies.slice().sort((a, b) => rank(a) - rank(b) || fullName(a.employees).localeCompare(fullName(b.employees), "ru"));
       const ok = reps.filter((r) => r.status === "ok").length;
@@ -2986,7 +3060,7 @@ const App = (() => {
     const title = document.getElementById("f_check_title")?.value || "Сверка смен";
     if (!body) return toast("Введите текст сообщения");
     const n = state.employees.filter((e) => e.is_active !== false && !isBoss(e) && e.tg_id > 0).length;
-    if (!confirm(`Отправить это сообщение ${n ? n + " сотрудникам" : "всем сотрудникам"} в бота?`)) return;
+    if (!(await ask({ icon: "send", danger: false, title: "Отправить сверку?", text: `Сообщение получат ${n ? n + " сотрудн." : "все сотрудники"} в боте.`, confirmLabel: "Отправить" }))) return;
     const btn = document.getElementById("checkSendBtn");
     if (btn) btn.disabled = true;
     try {
@@ -2998,7 +3072,7 @@ const App = (() => {
   }
 
   async function _checkResend(checkId) {
-    if (!confirm("Отправить напоминание тем, кто ещё не нажал «Всё в порядке»?")) return;
+    if (!(await ask({ icon: "bell", danger: false, title: "Напомнить?", text: "Напоминание получат те, кто ещё не нажал «Всё в порядке».", confirmLabel: "Отправить" }))) return;
     const btn = document.getElementById("checkResendBtn");
     if (btn) btn.disabled = true;
     try {
@@ -3159,7 +3233,7 @@ const App = (() => {
     const a = state.acceptance.find((x) => x.id === id);
     if (!a) return;
     const pvz = state.pvz.find((p) => p.id === a.pvz_id);
-    if (!confirm(`Удалить запись приёмки: ${pvz?.name || "ПВЗ " + a.wb_pvz_id} • ${fmtDMY(String(a.bonus_date).slice(0, 10))} (${_accSum(Number(a.amount))})?`)) return;
+    if (!(await ask({ title: "Удалить запись приёмки?", text: `${pvz?.name || "ПВЗ " + a.wb_pvz_id} • ${fmtDMY(String(a.bonus_date).slice(0, 10))} (${_accSum(Number(a.amount))})` }))) return;
     try {
       await Api.deleteAcceptance([id]);
       state.acceptance = state.acceptance.filter((x) => x.id !== id);
@@ -3170,7 +3244,7 @@ const App = (() => {
   async function _accDelAll() {
     const ids = state.acceptance.map((a) => a.id);
     if (!ids.length) return;
-    if (!confirm(`Удалить ВСЮ приёмку за ${MONTHS[state.month]} (${ids.length} шт.)? Засчитанные суммы пропадут из зарплаты.`)) return;
+    if (!(await ask({ title: "Удалить всю приёмку?", text: `За ${MONTHS[state.month].toLowerCase()}: ${ids.length} шт. Засчитанные суммы пропадут из зарплаты.`, confirmLabel: "Удалить всё" }))) return;
     try {
       await Api.deleteAcceptance(ids);
       state.acceptance = [];
@@ -3276,7 +3350,7 @@ const App = (() => {
     const a = state.allowances.find((x) => x.id === id);
     if (!a) return;
     const emp = state.employees.find((e) => e.id === a.employee_id);
-    if (!confirm(`Убрать тикеты${emp ? " у " + fullName(emp) : ""}?`)) return;
+    if (!(await ask({ icon: "ticket", title: "Убрать тикеты?", text: emp ? fullName(emp) : "", confirmLabel: "Убрать" }))) return;
     try {
       await Api.deleteAllowance(id);
       state.allowances = await Api.getAllowances();
@@ -3315,7 +3389,7 @@ const App = (() => {
     if (!b) return;
     const emp = state.employees.find((e) => e.id === b.employee_id);
     const what = b.kind === "bonus" ? "бонус" : "штраф";
-    if (!confirm(`Удалить ${what} ${b.amount} ₽${emp ? " (" + fullName(emp) + ")" : ""}${b.reason ? " — " + b.reason : ""}?`)) return;
+    if (!(await ask({ title: `Удалить ${what}?`, text: [`${b.amount} ₽`, emp ? fullName(emp) : "", b.reason || ""].filter(Boolean).join(" • ") }))) return;
     try {
       await Api.deleteBonusFine(id);
       toast("✅ Удалено");
@@ -3328,10 +3402,12 @@ const App = (() => {
 
   function openAddPvzModal() {
     openModal("Добавить ПВЗ", `
-      <label>Название</label><input type="text" id="f_name" placeholder="Название ПВЗ">
-      <label>Маркетплейс</label>
-      <select id="f_market"><option value="wb">WB</option><option value="ozon">Ozon</option></select>
-      <label>Цвет</label><input type="color" id="f_color" value="#007aff">
+      ${formSection("Основное", "store", `
+        <label>Название</label><input type="text" id="f_name" placeholder="Название ПВЗ">
+        <label>Маркетплейс</label>
+        <select id="f_market"><option value="wb">WB</option><option value="ozon">Ozon</option></select>`)}
+      ${formSection("Цвет в календаре", "palette", `
+        <input type="color" id="f_color" value="#007aff">`)}
     `, async () => {
       const name = document.getElementById("f_name").value.trim();
       if (!name) return toast("Введите название");
@@ -3350,7 +3426,7 @@ const App = (() => {
 
   async function deletePvzConfirm(id) {
     const name = state.pvz.find((p) => p.id === id)?.name || "";
-    if (!confirm(`Удалить ПВЗ «${name}»? Смены сохранятся в истории.`)) return;
+    if (!(await ask({ title: `Удалить ПВЗ «${name}»?`, text: "Смены сохранятся в истории." }))) return;
     try {
       await Api.deletePvz(id);
       toast("✅ ПВЗ удалён");
@@ -3362,7 +3438,7 @@ const App = (() => {
 
   async function bulkFreeMonthConfirm() {
     const label = `${MONTHS[state.month]} ${state.year}`;
-    if (!confirm(`Создать свободные смены на все дни ${label} для всех ПВЗ, где смен ещё нет? Уже назначенные смены не тронет.`)) return;
+    if (!(await ask({ icon: "calendar-plus", danger: false, title: "Создать свободные смены?", text: `На все дни (${label.toLowerCase()}) для всех ПВЗ, где смен ещё нет. Назначенные смены не тронем.`, confirmLabel: "Создать" }))) return;
     try {
       const count = await Api.bulkCreateFreeMonth(state.year, state.month);
       toast(count > 0 ? `✅ Создано свободных смен: ${count}` : "Нечего создавать — все дни уже заняты сменами");
@@ -3415,7 +3491,7 @@ const App = (() => {
 
     box.innerHTML = `
       <div class="imp-hint">Раз в 10 минут бот сам берёт файлы по этим ссылкам и обновляет смены. Месяц бот определяет по названию в файле, поэтому можно держать ссылки на текущий и на следующий месяц одновременно. Поддерживаются Яндекс Диск, OneDrive и SharePoint; доступ к файлу должен быть открыт «всем, у кого есть ссылка».</div>
-      ${cards || '<div class="center-msg">Ссылок пока нет. Добавьте первую ниже.</div>'}
+      ${cards || emptyState({ icon: "link-2", title: "Ссылок пока нет", text: "Добавьте первую ниже" })}
       <label>Добавить ссылку</label>
       <div style="display:flex; gap:6px; align-items:center;">
         <input type="url" id="syncNewUrl" placeholder="Ссылка на файл: Яндекс Диск, OneDrive или SharePoint" style="flex:1; min-width:0; margin:0;">
@@ -3468,7 +3544,7 @@ const App = (() => {
   async function _syncDelete(id) {
     const l = syncLinks.find((x) => x.id === id);
     if (!l) return;
-    if (!confirm(`Удалить ссылку (${syncLinkTitle(l)})? Смены в боте останутся как есть, просто перестанут обновляться из этого файла.`)) return;
+    if (!(await ask({ icon: "link-2", title: "Удалить ссылку?", text: `${syncLinkTitle(l)}. Смены в боте останутся, просто перестанут обновляться из этого файла.` }))) return;
     try {
       await Api.deleteSyncLink(id);
       await _syncReload();
@@ -3708,8 +3784,8 @@ const App = (() => {
   async function _importApply() {
     if (!imp || !imp.plan) return;
     const plan = imp.plan;
-    if (plan.conflicts.length && !confirm(`Найдено пересечений: ${plan.conflicts.length} (один человек в двух ПВЗ в одно время). Всё равно применить?`)) return;
-    if (plan.deletes.length && !confirm(`Будет удалено смен: ${plan.deletes.length} (их раньше принёс импорт, а в таблице их больше нет). Продолжить?`)) return;
+    if (plan.conflicts.length && !(await ask({ icon: "triangle-alert", danger: false, title: "В графике есть пересечения", text: `Пересечений: ${plan.conflicts.length} (один человек в двух ПВЗ в одно время). Всё равно применить?`, confirmLabel: "Применить" }))) return;
+    if (plan.deletes.length && !(await ask({ title: "Импорт удалит смены", text: `Смен: ${plan.deletes.length}. Их раньше принёс импорт, а в таблице их больше нет.`, confirmLabel: "Продолжить" }))) return;
     const btn = document.getElementById("impApplyBtn");
     btn.disabled = true;
     try {
@@ -3881,8 +3957,7 @@ const App = (() => {
   });
 
   // шторка закрывается свайпом вниз: за верхнюю полоску или когда содержимое прокручено до верха
-  (() => {
-    const box = document.getElementById("modalBox");
+  function enableSheetSwipe(box, close) {
     let y0 = null, dy = 0;
     box.addEventListener("touchstart", (e) => {
       if (box.classList.contains("emp-box")) return;
@@ -3898,11 +3973,16 @@ const App = (() => {
     box.addEventListener("touchend", () => {
       if (y0 === null) return;
       box.style.transition = "";
-      if (dy > 110) closeModal();
+      if (dy > 110) close();
       box.style.transform = "";
       y0 = null; dy = 0;
     });
-  })();
+  }
+  enableSheetSwipe(document.getElementById("modalBox"), closeModal);
+  enableSheetSwipe(document.getElementById("confirmBox"), () => askDone?.(false));
+  document.getElementById("confirmOverlay").addEventListener("click", (e) => {
+    if (e.target.id === "confirmOverlay") askDone?.(false);
+  });
 
   return {
     init, switchTab, toggleAdmin, updateAdminBadge, changeMonth, switchMarket,

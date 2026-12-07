@@ -1684,3 +1684,50 @@ button.sat-body:active { transform: none; scale: 0.94; }
 .mk-ok, .mk-bad, .mk-wait { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
 .mk-ok { color: #34c759; } .mk-bad { color: #ff3b30; } .mk-wait { color: var(--text-secondary); }
 .mk-ok svg, .mk-bad svg, .mk-wait svg, .imp-sec-title svg, .acc-bulk svg, .purge-warning svg, .imp-sum svg { width: 14px; height: 14px; vertical-align: -2px; }
+
+/* ============================================================
+   ПОДТВЕРЖДЕНИЕ В ШТОРКЕ, ПУСТЫЕ СОСТОЯНИЯ, СЕКЦИИ ФОРМ, СКЕЛЕТОНЫ
+   ============================================================ */
+.confirm-overlay { z-index: 1100; }
+.confirm-box { text-align: center; }
+.confirm-box h3 { margin-bottom: 6px; }
+.confirm-icon {
+    width: 52px; height: 52px; margin: 2px auto 12px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(var(--accent-rgb), .14); color: var(--accent);
+}
+.confirm-icon.danger { background: rgba(255, 59, 48, .14); color: #ff3b30; }
+.confirm-icon svg.lucide { width: 24px; height: 24px; margin: 0; }
+.confirm-text { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+
+.empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 26px 16px; gap: 6px; }
+.empty-ico {
+    width: 52px; height: 52px; border-radius: 50%; margin-bottom: 4px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--card-secondary); border: 1px solid var(--border); color: var(--text-secondary);
+}
+.empty-ico svg.lucide { width: 24px; height: 24px; margin: 0; }
+.empty-title { font-size: 15px; font-weight: 700; color: var(--text); }
+.empty-text { font-size: 12px; line-height: 1.5; color: var(--text-secondary); max-width: 260px; }
+.empty-btn {
+    margin-top: 8px; min-height: 40px; padding: 8px 18px; border: none; border-radius: 20px; cursor: pointer;
+    background: var(--accent); color: var(--accent-contrast); font-size: 13px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 6px;
+}
+.empty-btn svg.lucide { width: 15px; height: 15px; margin: 0; }
+
+.form-sec {
+    background: var(--card-secondary); border: 1px solid var(--border); border-radius: 18px;
+    padding: 12px 14px 14px; margin: 0 0 10px;
+}
+.form-sec-title {
+    display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700;
+    letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary);
+}
+.form-sec-title svg.lucide { width: 14px; height: 14px; margin: 0; }
+.form-sec > label:first-of-type, .form-row2 label { margin-top: 8px; }
+.form-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-hint { margin-top: 8px; font-size: 11px; line-height: 1.5; color: var(--text-secondary); }
+
+.skeleton.sm { height: 44px; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

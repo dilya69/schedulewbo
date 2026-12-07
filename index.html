@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lobster&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=20261207f">
+    <link rel="stylesheet" href="css/styles.css?v=20261207g">
     <link rel="stylesheet" href="css/newyear.css?v=20261207b">
     <link rel="stylesheet" href="css/xmas-eve.css?v=20261207b">
     <link rel="stylesheet" href="css/quest.css?v=20261201a">
@@ -38,7 +38,7 @@
 
     <div class="main-content" id="mainContent">
 
-        <div id="bootScreen" class="center-msg">Загрузка…</div>
+        <div id="bootScreen" aria-busy="true" aria-label="Загрузка"><div class="skeleton sm" style="width:55%;margin:6px auto 16px;"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
 
         <div id="appBody" style="display:none;">
 
@@ -344,6 +344,9 @@
 <div class="modal-overlay" id="modalOverlay">
     <div class="modal-box" id="modalBox"></div>
 </div>
+<div class="modal-overlay confirm-overlay" id="confirmOverlay">
+    <div class="modal-box confirm-box" id="confirmBox"></div>
+</div>
 
 <script src="js/quest.js?v=20261201a"></script>
 <script src="js/config.js?v=20261110d"></script>
@@ -352,7 +355,7 @@
 <script src="js/acceptance.js?v=20261130a"></script>
 <script src="js/pay.js?v=20261203a"></script>
 <script src="js/shift-clock.js?v=20261205b"></script>
-<script src="js/app.js?v=20261207f"></script>
+<script src="js/app.js?v=20261207g"></script>
 <script src="js/xmas-eve.js?v=20261206a"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
 </body>

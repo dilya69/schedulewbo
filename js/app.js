@@ -745,14 +745,13 @@ const App = (() => {
       const emp = state.employees.find((e) => e.id === s.employee_id);
       const name = fullName(emp) || fullName(s.employees) || "—";
       const tgUsername = safeUser(emp?.tg_username || s.employees?.tg_username || "");
-
-      const nameHtml = tgUsername
-        ? `<a href="javascript:void(0)" onclick="event.stopPropagation(); App.openChat('${tgUsername}');" style="color:var(--accent); text-decoration:none; font-weight:600;">${escapeHtml(name)}</a>`
-        : `<span>${escapeHtml(name)}</span>`;
-
-      return `<div class="row">
-        <span>${nameHtml}</span>
-        <span class="time">${shiftTimeLabel(s)}</span>
+      const phase = ShiftClock.state(s).phase;
+      const ava = emp ? avatarInnerHtml(emp, emp.avatar_emoji || name[0] || "?") : `<span>${escapeHtml(name[0] || "?")}</span>`;
+      return `<div class="tw-row${phase === "over" ? " done" : ""}"${emp ? ` onclick="App.goToEmployee('${emp.id}')"` : ""}>
+        <span class="tw-ava" style="background:${colorForName(name)}">${ava}</span>
+        <span class="tw-name">${escapeHtml(name)}</span>${phase === "going" ? `<span class="tw-live" title="Сейчас на смене"></span>` : ""}
+        <span class="tw-time">${shiftTimeLabel(s)}</span>
+        ${tgUsername ? `<button type="button" class="tw-chat" onclick="event.stopPropagation(); App.openChat('${tgUsername}')" aria-label="Написать">${ico("message-circle")}</button>` : ""}
       </div>`;
     };
 
@@ -772,21 +771,21 @@ const App = (() => {
     const peopleRows = groups.map(({ pvz, list }) => {
       const color = pvz?.color || "#8e8e93";
       const title = pvz ? pvz.name : "Другой пункт";
-      const mp = pvz ? pvz.marketplace.toUpperCase() : "";
-      return `<div class="today-group" style="border-left-color:${color}; background:${hexToRgba(color, 0.08)};">
-        <div class="today-group-title" style="color:${color};">
-          <span>${escapeHtml(title)}</span>
-          <span class="meta">${mp ? mp + " · " : ""}${list.length}</span>
-        </div>
+      return `<section class="tw-card ${pvz ? "ns-" + pvz.marketplace : ""}" style="--pvz:${color};">
+        <header class="tw-head">
+          <span class="pc-dot"></span><span class="tw-title">${escapeHtml(title)}</span>
+          ${pvz ? `<span class="ns-chip">${pvz.marketplace === "ozon" ? "Ozon" : "WB"}</span>` : ""}
+          <span class="tw-count">${list.length}</span>
+        </header>
         ${list.map(personRow).join("")}
-      </div>`;
+      </section>`;
     }).join("");
 
     el.style.display = "block";
     el.innerHTML = `
       <div class="collapsible-header" style="margin-bottom:0;" onclick="App.toggleTodaySummary()">
         <div style="font-weight:700; font-size:13px; color:var(--accent-contrast);">
-          <i data-lucide="map-pin"></i> Сегодня работают <span style="opacity:0.85; font-weight:500;">(${todayShifts.length})</span>
+          <i data-lucide="map-pin"></i> Сегодня работают <span class="tw-total">${todayShifts.length}</span>
         </div>
         <span class="collapsible-arrow ${isCollapsed ? "collapsed" : ""}" id="todaySummaryArrow" style="font-size:12px; color:var(--accent-contrast); transition: transform 0.2s;"><i data-lucide="chevron-down"></i></span>
       </div>
@@ -795,6 +794,7 @@ const App = (() => {
         ${peopleRows}
       </div>
     `;
+    refreshIcons();
   }
 
   function toggleTodaySummary() {

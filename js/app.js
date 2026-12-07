@@ -86,6 +86,12 @@ const App = (() => {
   function refreshIcons() {
     if (window.lucide) lucide.createIcons();
   }
+  // значки, вставленные в любой момент (списки, шторки, перерисовки), подхватываются сами
+  let iconTimer;
+  new MutationObserver((muts) => {
+    const fresh = muts.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.("i[data-lucide]") || n.querySelector?.("i[data-lucide]"))));
+    if (fresh) { clearTimeout(iconTimer); iconTimer = setTimeout(refreshIcons, 30); }
+  }).observe(document.body, { childList: true, subtree: true });
 
   // ---------------- ИНИЦИАЛИЗАЦИЯ ----------------
   async function init() {
@@ -199,7 +205,7 @@ const App = (() => {
 
   // ---------------- УТИЛИТЫ ----------------
   // ведущий эмодзи в тексте тоста заменяем иконкой (✅ → галочка, 🚫 → ошибка и т.д.)
-  const TOAST_ICONS = { "✅": "check", "🚫": "alert-circle", "⚠️": "alert-triangle", "⏳": "loader", "🗑️": "trash-2", "⏸": "pause" };
+  const TOAST_ICONS = { "✅": "check", "🚫": "alert-circle", "⚠️": "alert-triangle", "⏳": "loader", "🗑️": "trash-2", "🗑": "trash-2", "⏸": "pause" };
   function toast(msg) {
     const el = document.getElementById("toast");
     let text = String(msg ?? ""), icon = "";
@@ -1362,10 +1368,11 @@ const App = (() => {
       <input type="hidden" id="f_apply_mode" value="full">
       <div style="font-size:11px; color:var(--text-secondary); margin-top:6px;">${escapeHtml(fullLabel)}</div>
       <div id="f_apply_time_wrap" style="display:none; margin-top:8px;">
-        <label>Начало</label>
-        <input type="time" id="f_apply_start" value="${shift.start_time.slice(0,5)}">
-        <label>Конец</label>
-        <input type="time" id="f_apply_end" value="${shift.end_time.slice(0,5)}">
+        ${timeChipsHtml(shift.start_time.slice(0, 5), shift.end_time.slice(0, 5), "f_apply_start", "f_apply_end")}
+        <div class="time-pair">
+          <div><label>Начало</label><input type="time" id="f_apply_start" value="${shift.start_time.slice(0,5)}"></div>
+          <div><label>Конец</label><input type="time" id="f_apply_end" value="${shift.end_time.slice(0,5)}"></div>
+        </div>
         <div style="font-size:10px; color:var(--text-secondary); margin-top:2px;">Можно указать любой промежуток внутри рабочего дня — например, только утро с ${shift.start_time.slice(0,5)} до 15:00, или помочь вечером.</div>
       </div>
     `, async () => {
@@ -1467,6 +1474,30 @@ const App = (() => {
     `, null);
   }
 
+  // Быстрые варианты времени: чипы заполняют поля «начало/конец», а сами поля остаются для ручного ввода.
+  function timeChipsHtml(open, close, startId, endId) {
+    const seen = new Set();
+    const list = [["Вся смена", open, close], ["До 15", open, "15:00"], ["С 15", "15:00", close], ["С 17", "17:00", close]]
+      .filter(([, a, b]) => a >= open && b <= close && a < b && !seen.has(a + b) && seen.add(a + b));
+    return `<div class="time-chips" data-s="${startId}" data-e="${endId}">${list.map(([l, a, b]) =>
+      `<button type="button" class="tchip" data-a="${a}" data-b="${b}" onclick="App._timePreset(this)">${l}</button>`).join("")}<span class="tchip-or">или своё время ниже</span></div>`;
+  }
+  function wireTimeChips() {
+    document.querySelectorAll("#modalBox .time-chips").forEach((box) => {
+      const s = document.getElementById(box.dataset.s), e = document.getElementById(box.dataset.e);
+      if (!s || !e) return;
+      const mark = () => box.querySelectorAll(".tchip").forEach((b) => b.classList.toggle("on", s.value === b.dataset.a && e.value === b.dataset.b));
+      s.addEventListener("input", mark); e.addEventListener("input", mark); mark();
+    });
+  }
+  function _timePreset(btn) {
+    const box = btn.parentElement;
+    const s = document.getElementById(box.dataset.s), e = document.getElementById(box.dataset.e);
+    if (!s || !e) return;
+    s.value = btn.dataset.a; e.value = btn.dataset.b;
+    s.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   function openShiftForm(pvzId, dStr, shiftId, presetEmployeeId, presetStart, resolveRequestId) {
     const shift = shiftId ? state.shifts.find((s) => s.id === shiftId) : null;
     const pvz = state.pvz.find((p) => p.id === pvzId);
@@ -1488,10 +1519,11 @@ const App = (() => {
         <span>Короткая смена без точного времени (например, «2 ч»)</span>
       </label>
       <div id="f_time_block" style="${isShort ? "display:none;" : ""}">
-        <label>Начало</label>
-        <input type="time" id="f_start" value="${startVal}" oninput="App._recalcAmount('${pvzId}')">
-        <label>Конец</label>
-        <input type="time" id="f_end" value="${endVal}" oninput="App._recalcAmount('${pvzId}')">
+        ${timeChipsHtml((pvz?.default_start_time || "09:00").slice(0, 5), (pvz?.default_end_time || "21:00").slice(0, 5), "f_start", "f_end")}
+        <div class="time-pair">
+          <div><label>Начало</label><input type="time" id="f_start" value="${startVal}" oninput="App._recalcAmount('${pvzId}')"></div>
+          <div><label>Конец</label><input type="time" id="f_end" value="${endVal}" oninput="App._recalcAmount('${pvzId}')"></div>
+        </div>
       </div>
       <div id="f_short_block" style="${isShort ? "" : "display:none;"}">
         <label>Сколько часов</label>
@@ -2935,7 +2967,7 @@ const App = (() => {
       const ok = reps.filter((r) => r.status === "ok").length;
       const when = new Date(c.created_at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
       const rows = reps.map((r) => {
-        const mark = r.status === "ok" ? "✅" : r.status === "failed" ? "⚠️ не доставлено" : "⏳";
+        const mark = r.status === "ok" ? `<span class="mk-ok">${ico("circle-check")}</span>` : r.status === "failed" ? `<span class="mk-bad">${ico("triangle-alert")} не доставлено</span>` : `<span class="mk-wait">${ico("hourglass")}</span>`;
         return `<div class="finance-employee"><div class="left"><div class="name" style="font-size:13px;">${escapeHtml(fullName(r.employees) || "—")}</div></div><div class="right"><span>${mark}</span></div></div>`;
       }).join("");
       el.innerHTML = `
@@ -3002,12 +3034,12 @@ const App = (() => {
 
     const bulk = decidable.length ? `
       <div class="acc-bulk">
-        <button onclick="App._accBulk('all')">✓ Засчитать все</button>
-        <button onclick="App._accBulk('none')">✗ Не засчитывать все</button>
+        <button onclick="App._accBulk('all')">${ico("check")} Засчитать все</button>
+        <button onclick="App._accBulk('none')">${ico("x")} Не засчитывать все</button>
         <button onclick="App._accBulk('plus')">Только плюсы</button>
         <button onclick="App._accBulk('minus')">Только минусы</button>
-        <button onclick="App._accBulk('reset')">↶ Сбросить все</button>
-        <button onclick="App._accDelAll()" style="color:#ff3b30;">🗑 Удалить все</button>
+        <button onclick="App._accBulk('reset')">${ico("undo-2")} Сбросить все</button>
+        <button onclick="App._accDelAll()" style="color:#ff3b30;">${ico("trash-2")} Удалить все</button>
       </div>
       <div class="imp-hint" style="margin:6px 0 4px;">Засчитано: <b>${_accSum(counted)}</b>${pending ? ` • ждут решения: ${pending}` : ""}</div>` : "";
 
@@ -3342,7 +3374,7 @@ const App = (() => {
   }
 
   // ---------------- АВТОИМПОРТ: ССЫЛКА И «ОБНОВИТЬ СЕЙЧАС» ----------------
-  const SYNC_STATUS = { ok: "✅ Всё применено", attention: "⚠️ Нужно внимание", error: "🚫 Ошибка", skipped: "⏸ Пропущено" };
+  const SYNC_STATUS = { ok: `${ico("circle-check")} Всё применено`, attention: `${ico("triangle-alert")} Нужно внимание`, error: `${ico("circle-x")} Ошибка`, skipped: `${ico("pause")} Пропущено` };
   let syncLinks = [];
 
   function syncLinkTitle(l) {
@@ -3581,7 +3613,7 @@ const App = (() => {
     if (imp.pvzKeys.length) {
       const rows = imp.pvzKeys.map((key, i) => {
         const cur = imp.mappings.pvz[key] || "";
-        const opts = state.pvz.map((x) => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${x.marketplace === "ozon" ? "🔵" : "🟣"} ${escapeHtml(x.name)}</option>`).join("");
+        const opts = state.pvz.map((x) => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${escapeHtml(pvzLabel(x))}</option>`).join("");
         return `<div class="imp-row"><span>«${escapeHtml(imp.pvzTitles[key])}»</span>
           <select onchange="App._importSetPvz(${i}, this.value)"><option value="">— выбрать ПВЗ —</option>${opts}</select></div>`;
       }).join("");
@@ -3604,10 +3636,10 @@ const App = (() => {
     // 4) что произойдёт
     const s = p.stats;
     h += sec("", "Что изменится", `<div class="imp-sum">
-      <span>➕ Создам: ${s.inserted}</span>
-      <span>✏️ Обновлю / займу свободные: ${s.claimed + s.adopt}</span>
-      <span>🗑 Удалю: ${s.deleted}</span>
-      <span>✔️ Без изменений: ${s.keep}</span></div>
+      <span>${ico("plus")} Создам: ${s.inserted}</span>
+      <span>${ico("pencil")} Обновлю / займу свободные: ${s.claimed + s.adopt}</span>
+      <span>${ico("trash-2")} Удалю: ${s.deleted}</span>
+      <span>${ico("check")} Без изменений: ${s.keep}</span></div>
       <div class="imp-hint" style="margin-top:6px;">Записей людей: ${p.peopleEntries}, свободных («?»): ${p.freeEntries}. Блоков ПВЗ разобрано: ${p.matchedBlocks} из ${imp.parsed.blocks.length}.</div>`);
 
     // 5) на что обратить внимание
@@ -3779,7 +3811,7 @@ const App = (() => {
 
     document.getElementById("dataAlert").style.display = soon ? "inline-flex" : "none";
     el.innerHTML = `
-      <div class="purge-warning"><b>⚠️ ${first(next)} удалится ${name(prev).toLowerCase()}</b>${soon ? ` (через ${daysLeft} дн.)` : ""}.
+      <div class="purge-warning"><b>${ico("triangle-alert")} ${first(next)} удалится ${name(prev).toLowerCase()}</b>${soon ? ` (через ${daysLeft} дн.)` : ""}.
         Смены, заявки, бонусы, штрафы, пожелания и приёмка. Скачайте файлы заранее. ${name(cur)} останется до ${first(after)}.</div>
       <div class="period-toggle">${opt("full", "Весь месяц")}${opt("first", "1–15")}${opt("second", "16–конец")}</div>
       ${card(prev, `удалится ${first(next)}`, true)}
@@ -3823,6 +3855,7 @@ const App = (() => {
     box.classList.remove("emp-box");
     card = null;
     document.getElementById("modalOverlay").classList.add("show");
+    wireTimeChips();
     if (onConfirm) {
       document.getElementById("modalConfirmBtn").onclick = async (ev) => {
         const btn = ev.currentTarget;
@@ -3882,7 +3915,7 @@ const App = (() => {
     openShiftRequestsModal, approveRequest, rejectRequest, rejectAllRequests,
     _filterEmpPicker, _selectEmp,
     filterEmployees, setEmpFilter, openPvzFilter, openAddEmployeeModal, openEditEmployeeModal, callEmployee, openDeleteEmployeeModal, hardDeleteNow, exportEmployeeHistory,
-    openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay, goToEmployee, showCardNext, showCardToday, openShiftInCalendar, clearSpot,
+    openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay, goToEmployee, _timePreset, showCardNext, showCardToday, openShiftInCalendar, clearSpot,
     heroSlide, pickMiniDay, changeAvatar, _pickAvatar, _pickTelegramPhoto, openAvatarFrameModal, _pickFrameColor, saveNotificationSettings,
     openPvzRateModal,
     openBonusFineModal, deleteBonusFine, openAllowanceModal, deleteAllowanceConfirm, openAddPvzModal, deletePvzConfirm, bulkFreeMonthConfirm,

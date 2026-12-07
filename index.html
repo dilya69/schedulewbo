@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lobster&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=20261207e">
+    <link rel="stylesheet" href="css/styles.css?v=20261207f">
     <link rel="stylesheet" href="css/newyear.css?v=20261206a">
     <link rel="stylesheet" href="css/xmas-eve.css?v=20261206a">
     <link rel="stylesheet" href="css/quest.css?v=20261201a">
@@ -279,14 +279,12 @@
 
                 <button class="bulk-free-btn import-btn" onclick="App.openSyncModal()"><i data-lucide="refresh-cw"></i> Автоимпорт: ссылка на график</button>
 
-                <div style="margin-top:8px; border-top:2px solid var(--border); padding-top:10px;">
-                    <div style="display:flex; justify-content:space-between; font-weight:700; font-size:15px; color:var(--text); padding:6px 0;">
-                        <span>ИТОГО</span>
-                        <span id="financeGrandTotal">0 ₽</span>
-                    </div>
+                <div class="grand-total">
+                    <span>Итого</span>
+                    <span id="financeGrandTotal">0 ₽</span>
                 </div>
 
-                <div style="margin-top:20px; border-top:2px solid var(--border); padding-top:16px;">
+                <div class="mgmt-sep">
                     <!-- Управление ПВЗ (сворачиваемо) -->
                     <div class="collapsible-header" onclick="App.toggleCollapsible('pvzBlock')">
                         <span style="font-weight:600; font-size:14px; color:var(--text);"><i data-lucide="building-2"></i> Управление ПВЗ</span>
@@ -295,11 +293,11 @@
                     <div id="pvzBlock" class="collapsible-body collapsed">
                         <div class="pvz-columns">
                             <div class="pvz-column">
-                                <div class="pvz-column-title">🟣 WB</div>
+                                <div class="pvz-column-title"><span class="mk-dot wb"></span>WB</div>
                                 <div id="pvzTagRowWb"></div>
                             </div>
                             <div class="pvz-column">
-                                <div class="pvz-column-title">🔵 OZON</div>
+                                <div class="pvz-column-title"><span class="mk-dot ozon"></span>Ozon</div>
                                 <div id="pvzTagRowOzon"></div>
                             </div>
                         </div>
@@ -354,7 +352,7 @@
 <script src="js/acceptance.js?v=20261130a"></script>
 <script src="js/pay.js?v=20261203a"></script>
 <script src="js/shift-clock.js?v=20261205b"></script>
-<script src="js/app.js?v=20261207e"></script>
+<script src="js/app.js?v=20261207f"></script>
 <script src="js/xmas-eve.js?v=20261206a"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
 </body>

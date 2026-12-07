@@ -1650,3 +1650,37 @@ button.sat-body:active { transform: none; scale: 0.94; }
 .tw-time svg { width: 12px; height: 12px; opacity: .8; }
 .tw-chat { flex-shrink: 0; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,.18); border-radius: 50%; background: rgba(255,255,255,.1); color: #fff; cursor: pointer; }
 .tw-chat svg { width: 16px; height: 16px; }
+
+
+/* ---------- Быстрые чипы времени (поля начала/конца остаются для ручного ввода) ---------- */
+.time-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 4px; }
+.tchip { padding: 7px 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--card-secondary); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.tchip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.tchip-or { flex-basis: 100%; font-size: 11px; color: var(--text-secondary); }
+.time-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.time-pair > div { min-width: 0; }
+
+/* ---------- Вкладка «Управление»: блоки-карточки в общем стиле ---------- */
+#tab5 .finance-summary { border-radius: 22px; border: 1px solid rgba(255,255,255,.1); background: radial-gradient(circle at 20% 15%, #c13bd0, transparent 55%), radial-gradient(circle at 85% 85%, #5b2be0, transparent 60%), #1b1024; }
+#tab5 .finance-summary .total-amount { color: #ffd166; }
+#tab5 .collapsible-header { margin-bottom: 8px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--card-secondary); box-shadow: none; }
+#tab5 .collapsible-header:has(+ .collapsible-body:not(.collapsed)) { border-color: var(--accent); }
+#tab5 .collapsible-header span:first-child { color: var(--text) !important; display: inline-flex; align-items: center; gap: 8px; }
+#tab5 .collapsible-header span:first-child svg { width: 18px; height: 18px; color: var(--accent); flex-shrink: 0; }
+#tab5 .collapsible-arrow { color: var(--text-secondary); }
+#tab5 .collapsible-arrow svg { width: 18px; height: 18px; }
+#tab5 .acc-header { border-radius: 16px; background: var(--card-bg); }
+#tab5 .finance-actions button, #tab5 .al-add-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 22px; box-shadow: none; }
+#tab5 .al-add-btn { min-height: 36px; }
+#tab5 .finance-actions svg, #tab5 .bulk-free-btn svg { width: 16px; height: 16px; }
+#tab5 .bulk-free-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; margin: 8px 0; border: 1px solid rgba(255,149,0,.45); border-radius: 23px; background: rgba(255,149,0,.12); color: #ff9500; box-shadow: none; }
+#tab5 .bulk-free-btn.import-btn { border-color: rgba(var(--accent-rgb), .45); background: rgba(var(--accent-rgb), .12); color: var(--accent); }
+.mgmt-sep { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.grand-total { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 4px; padding: 14px 16px; border-radius: 18px; background: var(--card-secondary); border: 1px solid var(--border); font-size: 15px; font-weight: 800; color: var(--text); }
+.pvz-column-title { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.mk-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.mk-dot.wb { background: #a43bd6; }
+.mk-dot.ozon { background: #1f8bff; }
+.mk-ok, .mk-bad, .mk-wait { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
+.mk-ok { color: #34c759; } .mk-bad { color: #ff3b30; } .mk-wait { color: var(--text-secondary); }
+.mk-ok svg, .mk-bad svg, .mk-wait svg, .imp-sec-title svg, .acc-bulk svg, .purge-warning svg, .imp-sum svg { width: 14px; height: 14px; vertical-align: -2px; }

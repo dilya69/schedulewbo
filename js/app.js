@@ -220,6 +220,14 @@ const App = (() => {
     return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
   }
 
+  // иконка lucide (после вставки в DOM нужен refreshIcons)
+  const ico = (name) => `<i data-lucide="${name}"></i>`;
+  // название ПВЗ в списках: в самом названии уже бывает «WB» или «Ozon», второй раз не дописываем
+  const pvzLabel = (p) => {
+    const mp = p.marketplace === "wb" ? "WB" : "Ozon";
+    return new RegExp(`\\b${mp}\\b`, "i").test(p.name) ? p.name : `${p.name} ${mp}`;
+  };
+
   // дата ГГГГ-ММ-ДД → ДД.ММ.ГГ
   function fmtDMY(iso) {
     const s = String(iso ?? "");
@@ -1095,10 +1103,10 @@ const App = (() => {
       else if (e.t === "range") range.push(`${d} (${e.from}–${e.to})`);
     }
     const rows = [];
-    if (full.length) rows.push({ icon: "🟢", label: "Полные дни", value: full.join(", ") });
-    Object.keys(from).sort().forEach((t) => rows.push({ icon: "🕔", label: `С ${t}`, value: from[t].join(", ") }));
-    if (range.length) rows.push({ icon: "⏱", label: "Другие часы", value: range.join(", ") });
-    if (off.length) rows.push({ icon: "🔴", label: "Нужен выходной", value: off.join(", ") });
+    if (full.length) rows.push({ icon: "circle-check", label: "Полные дни", value: full.join(", ") });
+    Object.keys(from).sort().forEach((t) => rows.push({ icon: "clock", label: `С ${t}`, value: from[t].join(", ") }));
+    if (range.length) rows.push({ icon: "timer", label: "Другие часы", value: range.join(", ") });
+    if (off.length) rows.push({ icon: "calendar-x", label: "Нужен выходной", value: off.join(", ") });
     return rows;
   }
 
@@ -1113,7 +1121,7 @@ const App = (() => {
     if (state.employee.is_admin && state.isAdminView) {
       const cards = state.wishes.map((w) => {
         const rows = wishSummaryRows(w.days).map((r) =>
-          `<div class="wish-row"><span class="wish-ico">${r.icon}</span><span><b>${escapeHtml(r.label)}:</b> ${escapeHtml(r.value)}</span></div>`
+          `<div class="wish-row"><span class="wish-ico t-${r.icon}">${ico(r.icon)}</span><span><b>${escapeHtml(r.label)}:</b> ${escapeHtml(r.value)}</span></div>`
         ).join("");
         return `<div class="wish-card">
           <div class="wish-card-head">
@@ -1121,7 +1129,7 @@ const App = (() => {
             <button class="wish-del" onclick="App.deleteWishConfirm('${w.id}')"><i data-lucide="trash-2"></i> Удалить</button>
           </div>
           ${rows || `<div class="wish-row" style="color:var(--text-secondary);">Дни не отмечены</div>`}
-          ${w.comment ? `<div class="wish-comment">💬 ${escapeHtml(w.comment)}</div>` : ""}
+          ${w.comment ? `<div class="wish-comment">${ico("message-square")} ${escapeHtml(w.comment)}</div>` : ""}
         </div>`;
       }).join("");
 
@@ -1154,7 +1162,7 @@ const App = (() => {
     else if (mine) sub = `Отправлено: ${cnt ? cnt + " дн." : "комментарий"} · нажмите, чтобы изменить`;
     else sub = `Отметьте, когда можете работать в ${monthName.toLowerCase().replace(/ь$/, "е").replace(/й$/, "е").replace(/т$/, "те")}`;
     c.innerHTML = `<button class="wish-open-btn ${state.wishEnabled ? "" : "disabled"}" onclick="App.openWishModal()">
-      <span class="wish-open-ico">📝</span>
+      <span class="wish-open-ico">${ico("pencil-line")}</span>
       <span class="wish-open-text"><b>Пожелания по графику</b><small>${escapeHtml(sub)}</small></span>
       <i data-lucide="${state.wishEnabled ? "chevron-right" : "lock"}"></i>
     </button>`;
@@ -1227,7 +1235,7 @@ const App = (() => {
     const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
     const firstDay = new Date(state.year, state.month, 1).getDay();
     const startOffset = firstDay === 0 ? 6 : firstDay - 1;
-    const MARK = { full: "🟢", from: "🕔", range: "⏱", off: "🔴" };
+    const MARK = { full: ico("circle-check"), from: ico("clock"), range: ico("timer"), off: ico("calendar-x") };
 
     let grid = WD_SHORT.map((w) => `<span class="wish-wd">${w}</span>`).join("");
     for (let i = 0; i < startOffset; i++) grid += `<span></span>`;
@@ -1258,16 +1266,17 @@ const App = (() => {
         </span>
       </div>
       <div class="wish-types ${n ? "" : "off"}">
-        <button type="button" onclick="App._wishApply('full')">🟢 Весь день</button>
-        <button type="button" class="${wd.mode === "from" ? "on" : ""}" onclick="App._wishSetMode('from')">🕔 С часа</button>
-        <button type="button" class="${wd.mode === "range" ? "on" : ""}" onclick="App._wishSetMode('range')">⏱ Другие часы</button>
-        <button type="button" onclick="App._wishApply('off')">🔴 Нужен выходной</button>
-        <button type="button" class="clear" onclick="App._wishApply('clear')">✖ Убрать отметку</button>
+        <button type="button" onclick="App._wishApply('full')">${ico("circle-check")} Весь день</button>
+        <button type="button" class="${wd.mode === "from" ? "on" : ""}" onclick="App._wishSetMode('from')">${ico("clock")} С часа</button>
+        <button type="button" class="${wd.mode === "range" ? "on" : ""}" onclick="App._wishSetMode('range')">${ico("timer")} Другие часы</button>
+        <button type="button" onclick="App._wishApply('off')">${ico("calendar-x")} Нужен выходной</button>
+        <button type="button" class="clear" onclick="App._wishApply('clear')">${ico("x")} Убрать отметку</button>
       </div>
       ${timeRow}
       <label>Комментарий / пожелание</label>
       <textarea rows="3" maxlength="500" placeholder="Например: не больше двух смен подряд" oninput="App._wishField('comment', this.value)">${escapeHtml(wd.comment)}</textarea>
     `;
+    refreshIcons();
   }
 
   function _wishToggleDay(d) {
@@ -1401,17 +1410,22 @@ const App = (() => {
     const rowsHtml = dayShifts.map((s) => {
       const timeLabel = shiftTimeLabel(s);
       if (s.employee_id) {
-        return `<div class="day-shift-row" style="cursor:default;">
-          <div class="left">👤 ${escapeHtml(s.employees?.full_name || "—")} • ${timeLabel}</div>
+        const emp = state.employees.find((e) => e.id === s.employee_id);
+        const user = safeUser(emp?.tg_username);
+        return `<div class="day-shift-row" onclick="App.goToEmployee('${s.employee_id}')">
+          <div class="left">${ico("user-round")}<span class="dsr-name">${escapeHtml(s.employees?.full_name || "—")}</span><span class="dsr-time">${timeLabel}</span></div>
+          ${user ? `<button type="button" class="dsr-chat" onclick="event.stopPropagation(); App.openChat('${user}')" aria-label="Написать">${ico("message-circle")}</button>` : ""}
         </div>`;
       }
       if (s.status === "pending") {
         return `<div class="day-shift-row" onclick="App.closeModal(); App.openApplyModal('${s.id}')">
-          <div class="left">⏳ Есть отклики • ${timeLabel} • можно тоже откликнуться</div>
+          <div class="left">${ico("hourglass")}<span class="dsr-name">Есть отклики</span><span class="dsr-time">${timeLabel}</span></div>
+          <small class="dsr-hint">откликнуться</small>
         </div>`;
       }
       return `<div class="day-shift-row" onclick="App.closeModal(); App.openApplyModal('${s.id}')">
-        <div class="left">🟢 Свободно • ${timeLabel} • нажмите, чтобы откликнуться</div>
+        <div class="left">${ico("circle-plus")}<span class="dsr-name">Свободно</span><span class="dsr-time">${timeLabel}</span></div>
+        <small class="dsr-hint">откликнуться</small>
       </div>`;
     }).join("");
 
@@ -1742,6 +1756,28 @@ const App = (() => {
 
   const ringDash = (progress) => `${(RING_LEN * progress).toFixed(1)} ${RING_LEN.toFixed(1)}`;
 
+  // кто ещё в этот день на том же ПВЗ в пересекающиеся часы (по умолчанию из загруженного месяца)
+  function matesOf(s, pool = state.shifts) {
+    const mine = ShiftClock.bounds(s);
+    return pool.filter((m) => {
+      if (!m.employee_id || m.employee_id === s.employee_id || m.pvz_id !== s.pvz_id || m.shift_date !== s.shift_date) return false;
+      const b = ShiftClock.bounds(m);
+      return b.start < mine.end && b.end > mine.start;
+    }).map((m) => ({ shift: m, emp: state.employees.find((e) => e.id === m.employee_id) })).filter((x) => x.emp);
+  }
+  // строка «вместе: Имя (время), …»: имена ведут в карточку человека
+  function matesLine(list, who) {
+    if (!list.length) return `<div class="mi-mates">без напарника</div>`;
+    const names = list.map(({ emp, shift }) => `<button type="button" class="ns-link" onclick="App.goToEmployee('${emp.id}')">${escapeHtml(emp.full_name)}</button> (${shiftTimeLabel(shift)})`).join(", ");
+    return `<div class="mi-mates">${who}: ${names}</div>`;
+  }
+  // смена по id (месяц, «сегодня» и «след. смена» из карточки) → показать в общем календаре
+  function openShiftInCalendar(shiftId, empId) {
+    const sh = state.shifts.find((x) => x.id === shiftId) || [card?.today, card?.next].find((x) => x && x.id === shiftId);
+    const emp = state.employees.find((e) => e.id === empId);
+    if (sh && emp) showInCalendar(sh, emp);
+  }
+
   function matesHtml(s) {
     const mine = ShiftClock.bounds(s);
     const list = state.next.mates.filter((m) => {
@@ -1820,7 +1856,7 @@ const App = (() => {
     const minePending = myRequestsForMonth();
 
     const items = [
-      ...mineConfirmed.map((s) => ({ pending: false, date: s.shift_date, start: s.start_time, end: s.end_time, pvzId: s.pvz_id, short: s.duration_minutes })),
+      ...mineConfirmed.map((s) => ({ pending: false, id: s.id, date: s.shift_date, start: s.start_time, end: s.end_time, pvzId: s.pvz_id, short: s.duration_minutes })),
       ...minePending.map((r) => ({
         pending: true, date: r.shifts.shift_date,
         start: r.requested_start_time || r.shifts.start_time,
@@ -1839,12 +1875,14 @@ const App = (() => {
       const pvzName = pvz?.name || it.pvzName || "—";
       const pvzColor = pvz?.color || it.pvzColor || "#007aff";
       const dateLabel = fmtDMYW(it.date);
-      return `<div class="my-shift-card" style="border-left-color:${pvzColor};">
+      const go = !it.pending && it.id ? ` clickable" onclick="App.openShiftInCalendar('${it.id}', '${state.employee.id}')` : "";
+      return `<div class="my-shift-card${go}" style="border-left-color:${pvzColor};">
         <div class="info">
           <div class="pzv-name"><i data-lucide="building-2"></i> ${escapeHtml(pvzName)}</div>
           <div class="date-time">${dateLabel} • ${shiftTimeLabel({ start_time: it.start, end_time: it.end, duration_minutes: it.short })}</div>
           ${it.pending ? `<div class="status-badge pending"><i data-lucide="clock"></i> Заявка отправлена</div>` : ""}
         </div>
+        ${go ? ico("calendar-days") : ""}
       </div>`;
     }).join("");
     refreshIcons();
@@ -1875,6 +1913,8 @@ const App = (() => {
   const fullName = (e) => String((e && (e.real_name || e.full_name)) || "").trim();
   const _nm = (e) => String(e?.full_name || "").trim().toLowerCase();
   const isBoss = (e) => ["иван", "светлана"].includes(_nm(e));
+  // «админ» по должности (не начальник): отдельный вид карточки в списке
+  const isAdminPerson = (e) => !isBoss(e) && (/админ/i.test(String(e.position || "")) || isYana(e));
   const isYana = (e) => _nm(e) === "яна";
 
   function renderEmployees() {
@@ -1901,15 +1941,17 @@ const App = (() => {
     const flt = document.getElementById("empFilters");
     if (flt) {
       flt.innerHTML = `<button class="fchip${empF.tr ? " on" : ""}" onclick="App.setEmpFilter('tr')">Стажёры</button>
-        <select id="empPvzSel" onchange="App.setEmpFilter('pvz', this.value)"><option value="">Все ПВЗ (смены в этом месяце)</option>${state.pvz.map((p) => `<option value="${p.id}"${empF.pvz === p.id ? " selected" : ""}>${escapeHtml(p.name)} ${p.marketplace === "wb" ? "WB" : "Ozon"}</option>`).join("")}</select>`;
+        <button type="button" class="fchip fchip-pvz${empF.pvz ? " on" : ""}" onclick="App.openPvzFilter()">${ico("building-2")}<span id="empPvzLbl">${escapeHtml(empPvzLabel())}</span>${ico("chevron-down")}</button>`;
     }
 
+    const roleKind = (e) => (isBoss(e) ? "boss" : isAdminPerson(e) ? "admin" : "");
+    const ROLE_ICO = { boss: "crown", admin: "shield-check" };
     activeContainer.innerHTML = active.map((e) => `
-      <div class="employee-card clickable${pinIndex(e) >= 0 ? " pinned" : ""}" onclick="App.openEmpCard('${e.id}')" data-name="${escapeHtml((e.full_name + " " + (e.real_name || "")).toLowerCase())}" data-tgusername="${escapeHtml((e.tg_username || "").toLowerCase())}" data-tr="${Pay.isTraineePosition(e.position) ? 1 : 0}" data-pvz="${[...new Set((state.shifts || []).filter((s) => s.employee_id === e.id).map((s) => s.pvz_id))].join(",")}">
+      <div class="employee-card clickable${roleKind(e) ? " role-" + roleKind(e) : ""}" onclick="App.openEmpCard('${e.id}')" data-name="${escapeHtml((e.full_name + " " + (e.real_name || "")).toLowerCase())}" data-tgusername="${escapeHtml((e.tg_username || "").toLowerCase())}" data-tr="${Pay.isTraineePosition(e.position) ? 1 : 0}" data-pvz="${[...new Set((state.shifts || []).filter((s) => s.employee_id === e.id).map((s) => s.pvz_id))].join(",")}">
         <div class="avatar" style="background:${colorForName(e.full_name)}; box-shadow:0 0 0 2px ${e.avatar_frame || DEFAULT_FRAME_COLOR};">${avatarInnerHtml(e, e.avatar_emoji || e.full_name[0] || "?")}</div>
         <div class="info">
           <div class="name">${escapeHtml(fullName(e))}${state.employee.is_admin && safeUser(e.tg_username) ? ` <span class="tg-handle" style="font-weight:400; font-size:12px; color:var(--text-secondary, #8e8e93);">@${safeUser(e.tg_username)}</span>` : ""}</div>
-          <div class="role">${escapeHtml(e.position || "Менеджер")}${e.terminated_at ? ` • уволен, удалим ${e.delete_after.split("-").reverse().join(".")}` : ""}</div>
+          <div class="role">${roleKind(e) ? `<span class="role-badge">${ico(ROLE_ICO[roleKind(e)])}${escapeHtml(e.position || "")}</span>` : escapeHtml(e.position || "Менеджер")}${e.terminated_at ? ` • уволен, удалим ${e.delete_after.split("-").reverse().join(".")}` : ""}</div>
         </div>
         <i data-lucide="chevron-right" class="emp-chevron"></i>
       </div>`).join("");
@@ -1973,10 +2015,26 @@ const App = (() => {
   }
 
   const empF = { tr: false, pvz: "" };
+  const empPvzLabel = () => {
+    const p = state.pvz.find((x) => x.id === empF.pvz);
+    return p ? pvzLabel(p) : "Все ПВЗ";
+  };
   function setEmpFilter(k, v) {
     if (k === "tr") empF.tr = !empF.tr; else empF.pvz = v || "";
-    document.querySelectorAll("#empFilters .fchip").forEach((b) => b.classList.toggle("on", empF.tr));
+    document.querySelector("#empFilters .fchip:not(.fchip-pvz)")?.classList.toggle("on", empF.tr);
+    const pb = document.querySelector("#empFilters .fchip-pvz");
+    if (pb) { pb.classList.toggle("on", !!empF.pvz); document.getElementById("empPvzLbl").textContent = empPvzLabel(); }
     filterEmployees();
+  }
+  // выбор ПВЗ шторкой: площадки по группам, без системного списка
+  function openPvzFilter() {
+    const row = (id, label, color) => `<button type="button" class="pick-row${empF.pvz === id ? " on" : ""}" onclick="App.setEmpFilter('pvz', '${id}'); App.closeModal()">
+      <span class="pick-dot" style="background:${color}"></span><span class="pick-name">${escapeHtml(label)}</span>${empF.pvz === id ? ico("check") : ""}</button>`;
+    const group = (mp, title) => {
+      const list = state.pvz.filter((p) => p.marketplace === mp);
+      return list.length ? `<div class="pick-title">${title}</div>${list.map((p) => row(p.id, pvzLabel(p), p.color || "#8e8e93")).join("")}` : "";
+    };
+    openModal("Пункт выдачи", `${row("", "Все ПВЗ", "var(--accent)")}${group("wb", "Wildberries")}${group("ozon", "Ozon")}`, null);
   }
   function filterEmployees() {
     const q = document.getElementById("searchInput").value.toLowerCase().trim().replace(/^@/, "");
@@ -2222,6 +2280,7 @@ const App = (() => {
         </div>
         <div class="hero-name">${escapeHtml(fullName(e))}</div>
         <div class="hero-sub">${escapeHtml(e.position || "Менеджер")}${user ? ` · @${user}` : ""}</div>
+        <div class="ec-today" id="ecToday"></div>
         ${actions ? `<div class="ec-actions">${actions}</div>` : ""}
       </section>`;
     const calendarSlide = boss ? "" : `<section class="hero-slide">
@@ -2244,7 +2303,7 @@ const App = (() => {
     box.innerHTML = `
       <div class="profile-hero compact" id="ecHero" style="--frame:${escapeHtml(frame)}">
         <div class="hero-bg" id="ecBg"></div>
-        <div class="hero-tools"><span class="ns-chip" id="ecStatus" style="visibility:hidden">—</span><button type="button" class="ec-close" onclick="App.closeModal()" aria-label="Закрыть"><i data-lucide="x"></i></button></div>
+        <div class="hero-tools"><button type="button" class="ns-chip ec-status" id="ecStatus" style="visibility:hidden" disabled>—</button><button type="button" class="ec-close" onclick="App.closeModal()" aria-label="Закрыть"><i data-lucide="x"></i></button></div>
         <div class="hero-slides" id="ecSlides">${profileSlide}${calendarSlide}</div>
         ${boss ? "" : `<div class="hero-dots" id="ecDots"><button type="button" class="active">Профиль</button><button type="button">Смены</button></div>`}
       </div>
@@ -2282,6 +2341,25 @@ const App = (() => {
     } else if (!failed) text = "Сегодня не работает";
     chip.textContent = text || "—";
     chip.style.visibility = text ? "visible" : "hidden";
+    if (today) {
+      // плашка ведёт в общий календарь; под именем — где работает сегодня и с кем
+      card.today = today;
+      chip.disabled = false;
+      chip.onclick = showCardToday;
+      chip.insertAdjacentHTML("beforeend", ico("calendar-days"));
+      const pvz = state.pvz.find((p) => p.id === today.pvz_id);
+      let pool = null;
+      try { pool = await Api.getShiftsOnDates([today.shift_date]); } catch (err) { console.warn("Напарники не загрузились:", err); }
+      if (card !== mine) return;
+      const box = document.getElementById("ecToday");
+      if (box) box.innerHTML = `<button type="button" class="mi-link" onclick="App.showCardToday()"><b>${escapeHtml(pvz?.name || "—")}</b>${ico("calendar-days")}</button>${pool ? matesLine(matesOf(today, pool), "вместе") : ""}`;
+    }
+    refreshIcons();
+  }
+
+  function showCardToday() {
+    const e = state.employees.find((x) => x.id === card?.id);
+    if (e && card.today) showInCalendar(card.today, e);
   }
 
   function renderCardCalendar() {
@@ -2323,7 +2401,7 @@ const App = (() => {
   };
 
   // Мини-календарь (второй слайд карточек профиля и сотрудника): весь открытый месяц, тап по дню — подробности.
-  function renderMiniCalendar({ prefix, employeeId, selected, showMoney, onPick, requests }) {
+  function renderMiniCalendar({ prefix, employeeId, selected, showMoney, onPick, requests, who = "вместе" }) {
     const grid = document.getElementById(`${prefix}Cal`);
     if (!grid) return;
     const days = new Date(state.year, state.month + 1, 0).getDate();
@@ -2344,23 +2422,25 @@ const App = (() => {
     document.getElementById(`${prefix}Title`).textContent = `${MONTHS[state.month]} ${state.year}`;
 
     const line = (pvzName, time, tail) => `<div><b>${escapeHtml(pvzName || "—")}</b> · ${time}${tail ? ` · ${tail}` : ""}</div>`;
+    const linkLine = (s, pvz) => `<button type="button" class="mi-link" onclick="App.openShiftInCalendar('${s.id}', '${employeeId}')"><b>${escapeHtml(pvz?.name || "—")}</b> · ${shiftTimeLabel(s)}${showMoney ? ` · ${fmtRub(shiftAmount(s, pvz))}` : ""}${ico("calendar-days")}</button>${matesLine(matesOf(s), who)}`;
     let info = mine.size || waiting.size ? "Нажмите на отмеченный день" : "В этом месяце смен пока нет";
     if (selected && (mine.has(selected) || waiting.has(selected))) {
       const done = state.shifts.filter((s) => s.employee_id === employeeId && s.shift_date === selected).map((s) => {
         const pvz = state.pvz.find((p) => p.id === s.pvz_id);
-        return line(pvz?.name, shiftTimeLabel(s), showMoney ? fmtRub(shiftAmount(s, pvz)) : "");
+        return linkLine(s, pvz);
       });
       const asked = requests.filter((r) => r.shifts.shift_date === selected).map((r) =>
         line(r.shifts.pvz?.name, `${(r.requested_start_time || r.shifts.start_time).slice(0,5)}–${(r.requested_end_time || r.shifts.end_time).slice(0,5)}`, "заявка"));
       info = `<div>${fmtDMYW(selected)}</div>` + done.concat(asked).join("");
     }
     document.getElementById(`${prefix}Info`).innerHTML = info;
+    refreshIcons();
   }
 
   function renderMyCalendar() {
     renderMiniCalendar({
       prefix: "mini", employeeId: state.employee.id, selected: state.miniDay, showMoney: true,
-      onPick: "App.pickMiniDay", requests: myRequestsForMonth(),
+      onPick: "App.pickMiniDay", requests: myRequestsForMonth(), who: "вместе с вами",
     });
   }
 
@@ -3799,8 +3879,8 @@ const App = (() => {
     openDayShiftsModal, openDayViewModal, openShiftForm, _recalcAmount, _toggleShort, deleteShiftConfirm,
     openShiftRequestsModal, approveRequest, rejectRequest, rejectAllRequests,
     _filterEmpPicker, _selectEmp,
-    filterEmployees, setEmpFilter, openAddEmployeeModal, openEditEmployeeModal, callEmployee, openDeleteEmployeeModal, hardDeleteNow, exportEmployeeHistory,
-    openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay, goToEmployee, showCardNext, clearSpot,
+    filterEmployees, setEmpFilter, openPvzFilter, openAddEmployeeModal, openEditEmployeeModal, callEmployee, openDeleteEmployeeModal, hardDeleteNow, exportEmployeeHistory,
+    openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay, goToEmployee, showCardNext, showCardToday, openShiftInCalendar, clearSpot,
     heroSlide, pickMiniDay, changeAvatar, _pickAvatar, _pickTelegramPhoto, openAvatarFrameModal, _pickFrameColor, saveNotificationSettings,
     openPvzRateModal,
     openBonusFineModal, deleteBonusFine, openAllowanceModal, deleteAllowanceConfirm, openAddPvzModal, deletePvzConfirm, bulkFreeMonthConfirm,

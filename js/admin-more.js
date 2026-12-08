@@ -100,10 +100,10 @@
       <div class="card side"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px"><div class="dh" style="margin:0">Потеряшки</div>
         <div class="stp"><button data-act="lost-d:-7">−7</button><button data-act="lost-d:-1">−</button><span style="padding:0 10px;font-weight:700;font-size:13px">${X.days}+ дн.</span><button data-act="lost-d:1">+</button><button data-act="lost-d:7">+7</button></div></div>
         <div class="mut" style="margin-bottom:8px">Без смен ${X.days}+ дней. Кто стоит в графике на сегодня и позже — не показан.</div>
-        <table class="tbl"><tbody>${lrows || '<tr><td class="empty">Таких нет 🎉</td></tr>'}</tbody></table>
+        <table class="tbl"><tbody>${lrows || '<tr><td>${A.emptyState({ icon: "clipboard", title: "Потеряшек нет", text: `Все стоят в графике или были на смене меньше ${X.days} дн. назад`, act: X.days > 7 ? "lost-d:-7" : "", actText: X.days > 7 ? "Показать от " + (X.days - 7) + " дн." : "" })}</td></tr>'}</tbody></table>
         ${none.length ? `<div class="dh">Нет смен в графике</div><table class="tbl"><tbody>${nrows}</tbody></table>` : ""}</div>
       <div class="card side"><div class="dh" style="margin-top:0">Последний вход в бота</div>
-        <table class="tbl"><tbody>${srows || '<tr><td class="empty">Нет данных</td></tr>'}</tbody></table></div></div>`;
+        <table class="tbl"><tbody>${srows || '<tr><td>${A.emptyState({ icon: "inbox", title: "Данных пока нет", text: "Время входа появится, когда сотрудники откроют бота" })}</td></tr>'}</tbody></table></div></div>`;
   }
   A.section("act", { view: xView, enter: xEnter });
   A.act("lost-d", (v) => { X.days = Math.min(365, Math.max(1, X.days + Number(v))); A.render(); });

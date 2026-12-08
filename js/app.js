@@ -608,7 +608,11 @@ const App = (() => {
   // ---------------- ВКЛАДКИ ----------------
   function switchTab(tabId) {
     clearSpot();
-    document.querySelectorAll(".tab-content").forEach((c) => c.classList.remove("active"));
+    const tabs = [...document.querySelectorAll(".tab-content")];
+    const from = tabs.findIndex((c) => c.classList.contains("active"));
+    const to = tabs.findIndex((c) => c.id === tabId);
+    if (from >= 0 && to >= 0 && from !== to) document.getElementById("mainContent").dataset.dir = to > from ? "next" : "prev";
+    tabs.forEach((c) => c.classList.remove("active"));
     document.getElementById(tabId)?.classList.add("active");
     document.querySelectorAll("#bottomNav .nav-item").forEach((n) => n.classList.remove("active"));
     document.querySelector(`#bottomNav .nav-item[data-tab="${tabId}"]`)?.classList.add("active");

@@ -4,6 +4,8 @@
 //  - появлении новой заявки на смену -> сообщение всем админам
 //  - одобрении/отклонении заявки -> сообщение сотруднику, который откликался
 //
+// Принимает только запросы с заголовком x-cron-secret (sql/migration_notify_secret.sql).
+//
 // Секреты: BOT_TOKEN, SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY (авто).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -30,6 +32,10 @@ async function sendMessage(chatId: number, text: string) {
 }
 
 Deno.serve(async (req) => {
+  // только триггер базы (секрет лежит в bot_secrets, наружу недоступен)
+  const { data: sec } = await supabase.from("bot_secrets").select("value").eq("key", "cron").maybeSingle();
+  if (!sec?.value || req.headers.get("x-cron-secret") !== sec.value) return new Response("forbidden", { status: 403 });
+
   try {
     const { event, shift_request_id } = await req.json();
 

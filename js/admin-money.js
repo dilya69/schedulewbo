@@ -37,7 +37,7 @@
         <div class="card stat"><div class="mut">Штрафы</div><div class="big neg">−${rub(fine)}</div></div>
         <div class="card stat"><div class="mut">Записей</div><div class="big">${list.length}</div></div></div>
       <div class="card tcard"><table class="tbl pay"><thead><tr><th>Сотрудник</th><th>Тип</th><th class="num">Сумма</th><th>Причина</th><th class="num">Добавлено</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6" class="empty">За этот месяц нет бонусов и штрафов</td></tr>'}</tbody></table></div>
+      <tbody>${rows || `<tr><td colspan="6">${A.emptyState({ icon: "wallet", title: "Бонусов и штрафов нет", text: "За этот месяц ничего не начислено" })}</td></tr>`}</tbody></table></div>
       <div class="mut" style="margin-top:12px">В зарплату бонус или штраф попадает в ту половину месяца, в которой добавлен (1–15 или 16–конец).</div>`;
   }
 
@@ -58,7 +58,7 @@
   });
   A.act("bf-del", async (id) => {
     const b = B.list.find((x) => x.id === id);
-    if (!b || !confirm(`Удалить ${b.kind === "bonus" ? "бонус" : "штраф"} ${b.amount} ₽ (${empName(b.employee_id)})${b.reason ? " — " + b.reason : ""}?`)) return;
+    if (!b || !(await A.ask({ title: `Удалить ${b.kind === "bonus" ? "бонус" : "штраф"}?`, text: [`${b.amount} ₽`, empName(b.employee_id), b.reason || ""].filter(Boolean).join(" • ") }))) return;
     try { await Api.deleteBonusFine(id); await bfEnter(); A.render(); toast("✅ Удалено"); }
     catch (e) { toast("🚫 " + (e.message || e)); }
   });
@@ -77,7 +77,7 @@
       <td class="acts"><button class="btn" data-act="t-edit:${a.id}">Изменить</button><button class="btn no" data-act="t-del:${a.id}">Убрать</button></td></tr>`).join("");
     return `<div class="head"><h1>Тикеты</h1><div class="ag"><button class="p" data-act="t-edit:">+ Назначить тикеты</button></div></div>
       <div class="card tcard" style="max-width:760px"><table class="tbl pay"><thead><tr><th>Сотрудник</th><th class="num">За 2 недели</th><th class="num">За месяц</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="4" class="empty">Тикеты никому не назначены</td></tr>'}</tbody></table></div>
+      <tbody>${rows || `<tr><td colspan="4">${A.emptyState({ icon: "ticket", title: "Тикетов нет", text: "Они никому не назначены" })}</td></tr>`}</tbody></table></div>
       <div class="mut" style="margin-top:12px">Если сумма не вписана, начисляется ${rub(HALF)} за каждые 2 недели (1–15 и 16–конец). Попадает в «Зарплату».</div>`;
   }
   A.section("tickets", { view: tView, enter: tEnter });
@@ -98,7 +98,7 @@
   });
   A.act("t-del", async (id) => {
     const a = T.list.find((x) => x.id === id);
-    if (!a || !confirm(`Убрать тикеты у ${empName(a.employee_id)}?`)) return;
+    if (!a || !(await A.ask({ icon: "ticket", okText: "Убрать", title: "Убрать тикеты?", text: empName(a.employee_id) }))) return;
     try { await Api.deleteAllowance(id); await tEnter(); A.render(); }
     catch (e) { toast("🚫 " + (e.message || e)); }
   });
@@ -153,7 +153,7 @@
         <div class="card stat"><div class="mut">Ждут решения</div><div class="big">${pending}</div></div>
         <div class="card stat"><div class="mut">Записей</div><div class="big">${list.length}</div></div></div>${bulk}${accByPeople(list)}
       <div class="card tcard"><table class="tbl pay"><thead><tr><th>Дата</th><th>ПВЗ</th><th>Кто работал с 9:00</th><th>Решение</th><th class="num">Сумма</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6" class="empty">За этот месяц данных о приёмке нет</td></tr>'}</tbody></table></div>`;
+      <tbody>${rows || `<tr><td colspan="6">${A.emptyState({ icon: "package", title: "Приёмки нет", text: "За этот месяц данных нет" })}</td></tr>`}</tbody></table></div>`;
   }
 
   // сводка по людям: сколько всего пришлось на человека, сколько из этого засчитано и нет
@@ -228,12 +228,12 @@
   });
   A.act("acc-del", async (id) => {
     const a = C.list.find((x) => x.id === id);
-    if (!a || !confirm(`Удалить запись приёмки ${dmy(a.bonus_date)} (${asum(Number(a.amount))})?`)) return;
+    if (!a || !(await A.ask({ title: "Удалить запись приёмки?", text: `${dmy(a.bonus_date)} (${asum(Number(a.amount))})` }))) return;
     try { await Api.deleteAcceptance([id]); C.list = C.list.filter((x) => x.id !== id); A.render(); } catch (e) { toast("🚫 " + (e.message || e)); }
   });
   A.act("acc-delall", async () => {
     const ids = C.list.map((a) => a.id);
-    if (!ids.length || !confirm(`Удалить ВСЮ приёмку за ${A.MONTHS[S.month]} (${ids.length} шт.)? Засчитанные суммы пропадут из зарплаты.`)) return;
+    if (!ids.length || !(await A.ask({ okText: "Удалить всё", title: "Удалить всю приёмку?", text: `За ${A.MONTHS[S.month].toLowerCase()}: ${ids.length} шт. Засчитанные суммы пропадут из зарплаты.` }))) return;
     try { await Api.deleteAcceptance(ids); C.list = []; A.render(); toast("🗑 Приёмка за месяц удалена"); }
     catch (e) { toast("🚫 " + (e.message || e)); await refresh().catch(() => {}); }
   });

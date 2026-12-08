@@ -70,7 +70,7 @@
     A.render();
   });
   A.act("bc-del", async (id) => {
-    if (!confirm("Удалить рассылку из истории? Сообщения, которые уже пришли сотрудникам в Telegram, останутся у них.")) return;
+    if (!(await A.ask({ title: "Удалить рассылку из истории?", text: "Сообщения, которые уже пришли сотрудникам в Telegram, останутся у них." }))) return;
     try {
       await Api.deleteBroadcast(id);
       if (R.open === id) R.open = null;
@@ -90,7 +90,7 @@
     const body = (document.getElementById("bcBody")?.value || R.body).trim();
     if (!R.sel.size) return toast("Выбери получателей");
     if (!body) return toast("Введи текст сообщения");
-    if (!confirm(`Отправить сообщение ${R.sel.size} сотрудникам в бота?`)) return;
+    if (!(await A.ask({ icon: "send", danger: false, okText: "Отправить", title: "Отправить рассылку?", text: `Получателей в боте: ${R.sel.size}.` }))) return;
     try {
       const r = await call({ kind: "broadcast", body, employee_ids: [...R.sel], author_id: S.me.id });
       toast(`✅ Отправлено: ${r.sent}${r.failed?.length ? " · не дошло: " + r.failed.join(", ") : ""}`);
@@ -100,7 +100,7 @@
     A.render();
   });
   A.act("bc-remind", async (id) => {
-    if (!confirm("Отправить напоминание тем, кто ещё не нажал «Принял(а)»?")) return;
+    if (!(await A.ask({ icon: "bell", danger: false, okText: "Отправить", title: "Напомнить?", text: "Напоминание получат те, кто ещё не нажал «Принял(а)»." }))) return;
     try {
       const r = await call({ resend_broadcast_id: id });
       toast(r.sent ? `🔔 Напомнили: ${r.sent}${r.failed?.length ? " · не дошло: " + r.failed.join(", ") : ""}` : "Некому напоминать — все уже приняли или недоступны");

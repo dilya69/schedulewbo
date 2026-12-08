@@ -72,14 +72,14 @@
     await enter(); A.render();
   }
   A.section("check", { view, enter });
-  A.act("chk-send", () => {
+  A.act("chk-send", async () => {
     const body = (document.getElementById("chkBody")?.value || "").trim();
     if (!body) return toast("Введите текст сообщения");
-    if (!confirm("Отправить это сообщение сотрудникам в бота?")) return;
+    if (!(await A.ask({ icon: "send", danger: false, okText: "Отправить", title: "Отправить сверку?", text: "Сообщение уйдёт сотрудникам в бота." }))) return;
     send({ title: document.getElementById("chkTitle").value || "Сверка смен", body }, "Отправлено");
   });
-  A.act("chk-resend", (id) => {
-    if (!confirm("Отправить напоминание тем, кто ещё не нажал «Всё в порядке»?")) return;
+  A.act("chk-resend", async (id) => {
+    if (!(await A.ask({ icon: "bell", danger: false, okText: "Отправить", title: "Напомнить?", text: "Напоминание получат те, кто ещё не нажал «Всё в порядке»." }))) return;
     send({ resend_check_id: id }, "Напомнили");
   });
 })();

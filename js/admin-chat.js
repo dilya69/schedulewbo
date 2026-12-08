@@ -108,7 +108,7 @@
   });
 
   A.act("ch-roll", async (id) => {
-    if (!confirm(`Отправить в чат «${find(id)?.title || "Рабочий чат"}» сообщение с кнопкой «Я здесь»?`)) return;
+    if (!(await A.ask({ icon: "send", danger: false, okText: "Отправить", title: "Отправить перекличку?", text: `Чат «${find(id)?.title || "Рабочий чат"}»: сообщение с кнопкой «Я здесь».` }))) return;
     try {
       await Api.sendScheduleCheck({ kind: "roll_call", chat_id: Number(id), admin_tg_id: S.me.tg_id });
       toast("✅ Отправлено. О новых бот напишет тебе в личку");

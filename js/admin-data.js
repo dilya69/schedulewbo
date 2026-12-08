@@ -32,7 +32,7 @@
     return `<div class="card side"><div class="dh" style="margin-top:0">Автоимпорт по ссылкам</div>
       <div class="mut" style="margin-bottom:12px">Бот сам берёт файлы по этим ссылкам каждые 30 минут и обновляет смены. Месяц определяется по названию в файле, поэтому можно держать текущий и следующий одновременно. Ссылки: Яндекс Диск, OneDrive, SharePoint.</div>
       ${L.err ? `<div class="neg" style="margin-bottom:10px">Нет списка ссылок: ${esc(L.err)}</div>` : ""}
-      ${cards || '<div class="mut" style="margin-bottom:10px">Ссылок пока нет. Добавь первую ниже.</div>'}
+      ${cards || A.emptyState({ icon: "link", title: "Ссылок пока нет", text: "Добавь первую ниже" })}
       <div style="display:flex;gap:8px;margin-top:12px"><input class="fld" id="syncNewUrl" type="url" placeholder="Ссылка на файл графика"><button class="sm d" data-act="sync-add">Добавить</button></div>
       <button class="btn ok" data-act="sync-run" style="margin-top:12px" ${L.running ? "disabled" : ""}>${L.running ? "Загружаю…" : "Обновить сейчас"}</button></div>`;
   }
@@ -151,8 +151,8 @@
     const im = I.imp;
     if (!im?.plan) return;
     const plan = im.plan;
-    if (plan.conflicts.length && !confirm(`Найдено пересечений: ${plan.conflicts.length} (один человек в двух ПВЗ в одно время). Всё равно применить?`)) return;
-    if (plan.deletes.length && !confirm(`Будет удалено смен: ${plan.deletes.length} (их раньше принёс импорт, а в таблице их больше нет). Продолжить?`)) return;
+    if (plan.conflicts.length && !(await A.ask({ icon: "alert", danger: false, okText: "Применить", title: "В графике есть пересечения", text: `Пересечений: ${plan.conflicts.length} (один человек в двух ПВЗ в одно время). Всё равно применить?` }))) return;
+    if (plan.deletes.length && !(await A.ask({ okText: "Продолжить", title: "Импорт удалит смены", text: `Смен: ${plan.deletes.length}. Их раньше принёс импорт, а в таблице их больше нет.` }))) return;
     I.busy = true; A.render();
     try {
       await persistMappings();
@@ -172,7 +172,7 @@
   });
   A.act("sync-toggle", async (id) => { const l = L.links.find((x) => x.id === id); if (!l) return; try { await Api.setSyncLinkEnabled(id, !l.enabled); await reloadLinks(); } catch (e) { toast("🚫 " + (e.message || e)); } });
   A.act("sync-del", async (id) => {
-    if (!confirm("Удалить ссылку? Смены в боте останутся как есть, просто перестанут обновляться из этого файла.")) return;
+    if (!(await A.ask({ icon: "link", title: "Удалить ссылку?", text: "Смены в боте останутся, просто перестанут обновляться из этого файла." }))) return;
     try { await Api.deleteSyncLink(id); await reloadLinks(); toast("🗑️ Ссылка удалена"); } catch (e) { toast("🚫 " + (e.message || e)); }
   });
   A.act("sync-run", async () => {
@@ -235,9 +235,9 @@
   }
   A.section("pvz", { view: pvzView, enter: async () => { S.pvz = await Api.getPvzList(); } });
   A.act("pvz-add", () => {
-    A.modal("Добавить ПВЗ", `<label>Название</label><input type="text" id="f_name" placeholder="Название ПВЗ">
-      <label>Маркетплейс</label><select id="f_market"><option value="wb">WB</option><option value="ozon">Ozon</option></select>
-      <label>Цвет</label><input type="color" id="f_color" value="${PALETTE[S.pvz.length % PALETTE.length]}" style="height:42px;padding:4px">`, async () => {
+    A.modal("Добавить ПВЗ", `${A.fsec("Основное", "package", `<label>Название</label><input type="text" id="f_name" placeholder="Название ПВЗ">
+      <label>Маркетплейс</label><select id="f_market"><option value="wb">WB</option><option value="ozon">Ozon</option></select>`)}
+      ${A.fsec("Цвет в графике", "calendar-plus", `<input type="color" id="f_color" value="${PALETTE[S.pvz.length % PALETTE.length]}" style="height:42px;padding:4px">`)}`, async () => {
       const name = $v("f_name").trim();
       if (!name) { toast("Введите название"); return false; }
       try { await Api.addPvz(name, $v("f_market"), $v("f_color")); S.pvz = await Api.getPvzList(); A.render(); toast("✅ ПВЗ добавлен, настрой тариф"); }
@@ -247,11 +247,11 @@
   A.act("pvz-rate", (id) => {
     const p = S.pvz.find((x) => x.id === id);
     if (!p) return;
-    A.modal(`Тариф: ${p.name}`, `<div class="mut" style="margin-bottom:6px">Полная смена (от открытия до закрытия) — фиксированная сумма.</div>
-      <label>Полная смена, ₽</label><input type="number" id="f_full_pay" min="0" value="${Number(p.full_shift_pay || 0)}">
-      <label>Открытие ПВЗ</label><input type="time" id="f_dstart" value="${hhmm(p.default_start_time, "09:00")}">
-      <label>Закрытие ПВЗ</label><input type="time" id="f_dend" value="${hhmm(p.default_end_time, "21:00")}">
-      ${p.marketplace === "wb" ? `<label>ID ПВЗ в WB (из файла приёмки)</label><input type="text" id="f_wb_id" inputmode="numeric" placeholder="например, 50211720" value="${esc(p.wb_id || "")}">` : ""}`, async () => {
+    A.modal(`Тариф: ${p.name}`, `${A.fsec("Оплата", "wallet", `<div class="mut" style="margin-bottom:6px">Полная смена (от открытия до закрытия) — фиксированная сумма.</div>
+      <label>Полная смена, ₽</label><input type="number" id="f_full_pay" min="0" value="${Number(p.full_shift_pay || 0)}">`)}
+      ${A.fsec("Часы работы", "bell", `<div class="frow2"><div><label>Открытие</label><input type="time" id="f_dstart" value="${hhmm(p.default_start_time, "09:00")}"></div>
+      <div><label>Закрытие</label><input type="time" id="f_dend" value="${hhmm(p.default_end_time, "21:00")}"></div></div>`)}
+      ${p.marketplace === "wb" ? A.fsec("Wildberries", "package", `<label>ID ПВЗ в WB (из файла приёмки)</label><input type="text" id="f_wb_id" inputmode="numeric" placeholder="например, 50211720" value="${esc(p.wb_id || "")}">`) : ""}`, async () => {
       const full_shift_pay = Number($v("f_full_pay")), a = $v("f_dstart"), b = $v("f_dend");
       if (!(full_shift_pay > 0)) { toast("Укажи сумму за полную смену"); return false; }
       if (!a || !b || a >= b) { toast("Закрытие должно быть позже открытия"); return false; }
@@ -320,7 +320,7 @@
   });
   A.act("pvz-del", async (id) => {
     const p = S.pvz.find((x) => x.id === id);
-    if (!p || !confirm(`Удалить ПВЗ «${p.name}»? Смены сохранятся в истории.`)) return;
+    if (!p || !(await A.ask({ title: `Удалить ПВЗ «${p.name}»?`, text: "Смены сохранятся в истории." }))) return;
     try { await Api.deletePvz(id); S.pvz = await Api.getPvzList(); if (S.pvzId === id) S.pvzId = S.pvz[0]?.id || null; A.render(); toast("✅ ПВЗ удалён"); }
     catch (e) { toast("🚫 " + (e.message || e)); }
   });

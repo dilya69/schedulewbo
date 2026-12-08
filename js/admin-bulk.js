@@ -174,7 +174,7 @@
       const r = bPlan();
       if (r.err) { toast("🚫 " + r.err); return false; }
       if (!r.rows.length) { toast("Нечего создавать: всё уже занято"); return false; }
-      if (r.rows.length > 40 && !confirm(`Создать смен: ${r.rows.length}?`)) return false;
+      if (r.rows.length > 40 && !(await A.ask({ icon: "calendar-plus", danger: false, okText: "Создать", title: "Создать много смен?", text: `Смен: ${r.rows.length}.` }))) return false;
       try {
         await Api.applySheetPlan({ updates: [], inserts: r.rows, deletes: [] });
         await A.loadShifts(); B = null; A.render();

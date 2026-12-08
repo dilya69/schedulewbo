@@ -44,7 +44,72 @@ const Admin = (() => {
     t.classList.add("on");
     clearTimeout(toastT);
     toastT = setTimeout(() => t.classList.remove("on"), 3200);
+    // лёгкий отклик (в Telegram на телефоне): сохранение, удаление, ошибка
+    const s = String(msg);
+    if (s.startsWith("✅")) haptic("success");
+    else if (s.startsWith("🗑")) haptic("light");
+    else if (s.startsWith("🚫")) haptic("error");
   }
+  function haptic(kind) {
+    try {
+      const h = window.Telegram?.WebApp?.HapticFeedback;
+      if (!h) return;
+      if (kind === "success" || kind === "warning" || kind === "error") h.notificationOccurred(kind);
+      else h.impactOccurred(kind);
+    } catch (_) { /* без вибрации */ }
+  }
+
+  // значки (контуры в стиле lucide), чтобы не подключать библиотеку
+  const ICONS = {
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    "calendar-plus": '<path d="M8 2v4"/><path d="M16 2v4"/><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M3 10h18"/><path d="M16 19h6"/><path d="M19 16v6"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    clipboard: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+    ticket: '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+    package: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  };
+  const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+
+  // подтверждение в диалоге вместо системного confirm(): ask({...}) → Promise<boolean>
+  let askDone = null;
+  function ask({ title, text = "", okText = "Удалить", icon: ic = "trash", danger = true }) {
+    askDone?.(false);
+    const root = $("confirm");
+    root.innerHTML = `<div class="cbox" role="alertdialog" aria-label="${esc(title)}">
+      <div class="cico ${danger ? "danger" : ""}">${icon(ic)}</div>
+      <h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}
+      <div class="cact"><button class="btn" data-ano>Отмена</button><button class="btn ${danger ? "dng" : "ok"}" data-ayes>${esc(okText)}</button></div></div>`;
+    return new Promise((resolve) => {
+      const finish = (ok) => {
+        if (askDone !== finish) return;
+        askDone = null;
+        root.classList.remove("on");
+        root.innerHTML = "";
+        resolve(ok);
+      };
+      askDone = finish;
+      root.querySelector("[data-ano]").onclick = () => finish(false);
+      root.querySelector("[data-ayes]").onclick = () => finish(true);
+      root.onclick = (e) => { if (e.target === root) finish(false); };
+      root.classList.add("on");
+      root.querySelector(danger ? "[data-ano]" : "[data-ayes]").focus();
+      haptic(danger ? "warning" : "light");
+    });
+  }
+
+  // пустое состояние: значок, фраза и (если есть что сделать) кнопка с data-act
+  function emptyState({ icon: ic, title, text = "", act = null, actText = "" }) {
+    return `<div class="es"><div class="eico">${icon(ic)}</div><b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ""}${act ? `<button class="btn ok" data-act="${act}">${esc(actText)}</button>` : ""}</div>`;
+  }
+
+  // секция-карточка внутри формы
+  const fsec = (title, ic, body) => `<section class="fs"><div class="fst">${icon(ic)}<span>${esc(title)}</span></div>${body}</section>`;
 
   // ---------- время смены ----------
   const hh = (t) => {
@@ -388,7 +453,7 @@ const Admin = (() => {
       if (!emp) { toast(`🚫 Нет сотрудника «${r.name}». Он должен быть в списке «Сотрудники»`); return false; }
       const k = ymd(S.year, S.month, day);
       const clash = S.shifts.find((s) => s.pvz_id === p.id && s.shift_date === k && s.employee_id === emp.id && !s.duration_minutes && !r.dur && toMin(s.start_time) < toMin(r.end) && toMin(s.end_time) > toMin(r.start));
-      if (clash && !confirm(`${emp.full_name} уже стоит на этот день с пересекающимся временем. Добавить ещё одну смену?`)) return false;
+      if (clash && !(await ask({ icon: "alert", danger: false, okText: "Добавить", title: "Смены пересекаются", text: `${emp.full_name} уже стоит на этот день с пересекающимся временем. Добавить ещё одну смену?` }))) return false;
     }
     S.busy = true;
     try {
@@ -410,7 +475,7 @@ const Admin = (() => {
   async function removeShift(id) {
     const s = S.shifts.find((x) => x.id === id);
     if (!s) return;
-    if (!confirm(s.employee_id ? `Убрать смену: ${s.employees?.full_name || "?"}?` : "Убрать свободную смену?")) return;
+    if (!(await ask({ title: s.employee_id ? "Убрать смену?" : "Убрать свободную смену?", text: s.employee_id ? (s.employees?.full_name || "?") : "", okText: "Убрать" }))) return;
     try {
       await Api.deleteShift(id);
       await loadShifts();
@@ -428,7 +493,7 @@ const Admin = (() => {
   }
 
   async function freeMonth() {
-    if (!confirm(`Создать свободные смены на ${MONTHS[S.month].toLowerCase()} ${S.year} для всех ПВЗ? Только на дни, где смен ещё нет.`)) return;
+    if (!(await ask({ icon: "calendar-plus", danger: false, okText: "Создать", title: "Создать свободные смены?", text: `На ${MONTHS[S.month].toLowerCase()} ${S.year} для всех ПВЗ, только на дни, где смен ещё нет.` }))) return;
     try {
       const n = await Api.bulkCreateFreeMonth(S.year, S.month);
       await loadShifts();
@@ -462,7 +527,7 @@ const Admin = (() => {
         <button class="btn ok" data-ra="${r.id}">${r.requested_start_time ? "Принять как просит" : "Принять"}</button>
         <button class="btn no" data-rr="${r.id}">Отклонить</button></div>`;
     }).join("");
-    return `<div class="head"><h1>Заявки на смены</h1></div>${list || '<div class="card empty" style="max-width:900px">Нет активных заявок</div>'}`;
+    return `<div class="head"><h1>Заявки на смены</h1></div>${list || `<div class="card" style="max-width:900px">${emptyState({ icon: "inbox", title: "Заявок нет", text: "Отклики сотрудников на свободные смены появятся здесь" })}</div>`}`;
   }
 
   async function resolveReq(id, action) {
@@ -555,12 +620,13 @@ const Admin = (() => {
 
   // ---------- события ----------
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && $("modal")?.classList.contains("on")) { e.preventDefault(); closeModal(); }
+    if (e.key === "Escape" && askDone) { e.preventDefault(); askDone(false); }
+    else if (e.key === "Escape" && $("modal")?.classList.contains("on")) { e.preventDefault(); closeModal(); }
   });
   function onClick(e) {
     if (e.target.closest("[data-mclose]")) return closeModal();
     // клик мимо панели, по пустому месту (не по кнопке, ссылке, полю и т. п.)
-    if ($("modal")?.classList.contains("on") && e.target.isConnected && !e.target.closest("#modal, button, a, input, select, textarea, label, [data-act], [data-s], [data-p], [data-d], [data-c], [data-x], [data-q], [data-add], [data-today], [data-m], [data-g], [data-rail], [data-fs], [data-tp], [data-att], [data-clash], [data-attgo], .cedit, #toast, .toast")) return closeModal();
+    if ($("modal")?.classList.contains("on") && e.target.isConnected && !e.target.closest("#modal, #confirm, button, a, input, select, textarea, label, [data-act], [data-s], [data-p], [data-d], [data-c], [data-x], [data-q], [data-add], [data-today], [data-m], [data-g], [data-rail], [data-fs], [data-tp], [data-att], [data-clash], [data-attgo], .cedit, #toast, .toast")) return closeModal();
     const a = e.target.closest("[data-act]");
     if (a) {
       const [name, ...rest] = a.dataset.act.split(":");
@@ -640,7 +706,7 @@ const Admin = (() => {
   }
 
   return {
-    init, parseInput, timeLabel, S, MONTHS, WD, SECS, ACTS, $, esc, pad2, ymd, tint, fullName, toast, render, go, modal, closeModal,
+    init, ask, emptyState, fsec, icon, parseInput, timeLabel, S, MONTHS, WD, SECS, ACTS, $, esc, pad2, ymd, tint, fullName, toast, render, go, modal, closeModal,
     setMonth: changeMonth, loadShifts, MONTHS_GEN, findEmployee, addShiftText, curPvz, dayShifts, addrLabel, toMin, isCurrentMonth,
     section: (id, def) => { SECS[id] = def; },
     act: (name, fn) => { ACTS[name] = fn; },

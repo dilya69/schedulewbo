@@ -44,7 +44,9 @@
       ${W.list.length > 1 ? '<div class="ag"><button data-act="wish-clear">Очистить всё за месяц</button></div>' : ""}</div>
       <div class="card side" style="max-width:760px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:16px"><div><b>Приём пожеланий на ${A.MONTHS[S.month]}</b><div class="mut">${W.enabled ? "Включён — сотрудники могут отправлять и менять" : "Выключен — сотрудники не могут отправлять"}</div></div>
         <button class="sw2 ${W.enabled ? "on" : ""}" data-act="wish-toggle" aria-label="Переключить"></button></div>
-      <div class="wgrid">${cards || `<div class="card empty" style="max-width:760px">Пожеланий на ${A.MONTHS[S.month]} пока нет</div>`}</div>`;
+      <div class="wgrid">${cards || `<div class="card" style="max-width:760px">${A.emptyState(W.enabled
+        ? { icon: "message", title: "Пожеланий пока нет", text: `Сотрудники ещё не прислали пожелания на ${A.MONTHS[S.month].toLowerCase()}` }
+        : { icon: "message", title: "Приём выключен", text: "Сотрудники не могут отправлять пожелания", act: "wish-toggle", actText: "Включить приём" })}</div>`}</div>`;
   }
   A.section("wish", { view: wView, enter: wEnter });
   A.act("wish-toggle", async () => {
@@ -53,11 +55,11 @@
   });
   A.act("wish-del", async (id) => {
     const w = W.list.find((x) => x.id === id);
-    if (!w || !confirm(`Удалить пожелания: ${fullName(w.employees) || "сотрудник"}?`)) return;
+    if (!w || !(await A.ask({ title: "Удалить пожелания?", text: fullName(w.employees) || "Сотрудник" }))) return;
     try { await Api.deleteWish(id); W.list = W.list.filter((x) => x.id !== id); A.render(); } catch (e) { toast("🚫 " + (e.message || e)); }
   });
   A.act("wish-clear", async () => {
-    if (!confirm(`Удалить ВСЕ пожелания за ${A.MONTHS[S.month]} (${W.list.length})?`)) return;
+    if (!(await A.ask({ okText: "Удалить все", title: "Удалить все пожелания?", text: `За ${A.MONTHS[S.month].toLowerCase()}: ${W.list.length} шт.` }))) return;
     try { await Api.deleteAllWishes(wkey()); W.list = []; A.render(); toast("🗑 Пожелания за месяц удалены"); } catch (e) { toast("🚫 " + (e.message || e)); }
   });
 
@@ -171,7 +173,7 @@
       if (emp && !dur) {
         const toM = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
         const clash = S.shifts.find((x) => x.id !== ctx.id && x.employee_id === emp && x.shift_date === date && !x.duration_minutes && toM(hm(x.start_time)) < toM(e2) && toM(hm(x.end_time)) > toM(s));
-        if (clash && !confirm(`${fullName(S.employees.find((x) => x.id === emp))} уже стоит в этот день с пересекающимся временем. Всё равно сохранить?`)) return false;
+        if (clash && !(await A.ask({ icon: "alert", danger: false, okText: "Всё равно", title: "Смены пересекаются", text: `${fullName(S.employees.find((x) => x.id === emp))} уже стоит в этот день с пересекающимся временем. Всё равно сохранить?` }))) return false;
       }
       const am = document.getElementById("f_amount");
       try {

@@ -279,3 +279,34 @@ textarea.fld,.bcta{width:100%;box-sizing:border-box;font-family:inherit;line-hei
 .lbody .dr:last-of-type{border-bottom:0}
 .lbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .ch.clash{box-shadow:inset 0 0 0 2px #E5484D;color:#B42318}
+
+/* ---- диалог подтверждения, пустые состояния, секции форм, скелетон загрузки ---- */
+.confirm{display:none;position:fixed;inset:0;z-index:60;background:rgba(16,24,40,.45);backdrop-filter:blur(2px);align-items:center;justify-content:center;padding:16px}
+.confirm.on{display:flex}
+.cbox{background:#fff;border-radius:22px;padding:22px 22px 18px;width:min(380px,100%);text-align:center;box-shadow:0 24px 60px rgba(16,24,40,.28);animation:cpop .16s ease-out}
+@keyframes cpop{from{transform:scale(.96);opacity:0}}
+.cico{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#EEF0F6;color:#3A4250}
+.cico.danger{background:#FFE8E6;color:#C0292E}
+.cico svg{width:24px;height:24px}
+.cbox h3{margin:0 0 6px;font-size:17px}
+.cbox p{margin:0;font-size:13px;line-height:1.5;color:var(--mut)}
+.cact{display:flex;gap:8px;margin-top:18px}
+.cact .btn{flex:1;padding:11px 14px;border-radius:14px}
+.btn.dng{background:#E5382F;border-color:#E5382F;color:#fff}.btn.dng:hover{background:#D12F27}
+
+.es{display:flex;flex-direction:column;align-items:center;gap:6px;padding:30px 16px;text-align:center}
+.es .eico{width:52px;height:52px;border-radius:50%;margin-bottom:4px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--line);color:var(--mut)}
+.es .eico svg{width:24px;height:24px}
+.es b{font-size:15px}.es span{font-size:13px;color:var(--mut);max-width:300px;line-height:1.5}
+.es .btn{margin-top:8px;padding:9px 18px;border-radius:999px}
+
+.fs{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:12px 14px 14px;margin:0 0 10px}
+.fst{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+.fst svg{width:14px;height:14px}
+.fs label:first-of-type,.frow2 label{margin-top:8px}
+.frow2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.bsk{width:min(420px,80vw);display:grid;gap:12px}
+.bsk i{display:block;height:46px;border-radius:14px;background:linear-gradient(90deg,#E9EBF1 25%,#F5F6FA 37%,#E9EBF1 63%);background-size:400% 100%;animation:bsk 1.4s ease infinite}
+@keyframes bsk{0%{background-position:100% 50%}100%{background-position:0 50%}}
+@media(prefers-reduced-motion:reduce){.bsk i,.cbox{animation:none}}

@@ -62,7 +62,7 @@
         <select class="fld" id="empPvz" style="max-width:240px"><option value="">Все ПВЗ (смены в ${A.MONTHS[S.month]})</option>${S.pvz.map((p) => `<option value="${esc(p.id)}"${E.pvz === p.id ? " selected" : ""}>${esc(p.name)} ${p.marketplace === "wb" ? "WB" : "Ozon"}</option>`).join("")}</select>
         <span class="mut" id="empCnt"></span></div>
       <div class="card tcard"><table class="tbl pay" id="empTbl"><thead><tr><th>Сотрудник</th><th>Должность</th><th>Telegram</th><th>Телефон</th><th>Метки</th><th class="num">Последний вход</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="7" class="empty">Нет сотрудников</td></tr>'}</tbody></table></div>
+      <tbody>${rows || `<tr><td colspan="7">${A.emptyState({ icon: "inbox", title: "Сотрудников нет", text: "Добавьте первого кнопкой выше" })}</td></tr>`}</tbody></table></div>
       ${wait.length ? `<h3 style="margin:24px 0 10px">Ожидают доступа · ${wait.length}</h3><div class="card tcard"><table class="tbl pay"><thead><tr><th>Сотрудник</th><th>Данные</th><th></th></tr></thead><tbody>${pend}</tbody></table></div>` : ""}`;
   }
 
@@ -91,10 +91,10 @@
 
   function openAdd() {
     A.modal("Добавить сотрудника", `
-      <label>Имя в календаре (коротко)</label><input type="text" id="f_name" placeholder="Ваня">
-      <label>Полное имя (Имя Фамилия)</label><input type="text" id="f_realname" placeholder="Иван Иванов">
-      <label>Должность</label><input type="text" id="f_position" value="Менеджер">
-      <label>Telegram username (без @, необязательно)</label><input type="text" id="f_username" placeholder="ivanov" autocomplete="off">`, async () => {
+      ${A.fsec("Основное", "message", `<label>Имя в календаре (коротко)</label><input type="text" id="f_name" placeholder="Ваня">
+      <label>Полное имя (Имя Фамилия)</label><input type="text" id="f_realname" placeholder="Иван Иванов">`)}
+      ${A.fsec("Работа", "wallet", `<label>Должность</label><input type="text" id="f_position" value="Менеджер">`)}
+      ${A.fsec("Telegram", "send", `<label>Username (без @, необязательно)</label><input type="text" id="f_username" placeholder="ivanov" autocomplete="off">`)}`, async () => {
       const full_name = $v("f_name").trim();
       if (!full_name) { toast("Введите имя"); return false; }
       try {
@@ -112,17 +112,17 @@
     const camScope = emp.help_pvz_ids?.length ? emp.help_pvz_ids : pvzAll.map((p) => p.id);
     const camBox = `<div id="f_cam_pvz" style="display:${emp.camera_access ? "" : "none"}"><label>На каких ПВЗ звать (камеры)</label>${pvzAll.map((p) => `<label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:13px;margin:4px 0;cursor:pointer"><input type="checkbox" class="f_campvz" value="${p.id}" style="width:auto;margin:0" ${camScope.includes(p.id) ? "checked" : ""}> ${esc(p.name)}</label>`).join("")}</div>`;
     A.modal(`Редактировать: ${fullName(emp)}`, `
-      <label>Имя в календаре (коротко)</label><input type="text" id="f_name" value="${esc(emp.full_name)}">
+      ${A.fsec("Основное", "message", `<label>Имя в календаре (коротко)</label><input type="text" id="f_name" value="${esc(emp.full_name)}">
       <label>Полное имя (Имя Фамилия)</label><input type="text" id="f_realname" value="${esc(emp.real_name || "")}">
-      <label>Должность</label><input type="text" id="f_position" value="${esc(emp.position || "")}">
-      <label>Стажёр с (дата первой смены; если в должности «стажер»)</label><input type="date" id="f_trainee_from" value="${esc(emp.trainee_from || "")}">
-      <label>Telegram username (без @)</label><input type="text" id="f_username" autocomplete="off" value="${esc(emp.tg_username || "")}">
+      <label>День рождения (ДД.ММ)</label><input type="text" id="f_birthday" maxlength="5" placeholder="25.03" value="${bday(emp)}">
+      ${isBoss(emp) || isYana(emp) ? `<label>Телефон</label><input type="tel" id="f_phone" placeholder="+7 900 000-00-00" value="${esc(emp.phone || "")}">` : ""}`)}
+      ${A.fsec("Работа", "wallet", `<label>Должность</label><input type="text" id="f_position" value="${esc(emp.position || "")}">
+      <label>Стажёр с (дата первой смены; если в должности «стажер»)</label><input type="date" id="f_trainee_from" value="${esc(emp.trainee_from || "")}">`)}
+      ${A.fsec("Доступ", "send", `<label>Telegram username (без @)</label><input type="text" id="f_username" autocomplete="off" value="${esc(emp.tg_username || "")}">
       <label>Активен (доступ в приложение)</label>${sel(emp.is_active !== false, "f_active")}
       <label>Администратор</label>${sel(emp.is_admin, "f_admin")}
-      <label>День рождения (ДД.ММ)</label><input type="text" id="f_birthday" maxlength="5" placeholder="25.03" value="${bday(emp)}">
-      ${isBoss(emp) || isYana(emp) ? `<label>Телефон</label><input type="tel" id="f_phone" placeholder="+7 900 000-00-00" value="${esc(emp.phone || "")}">` : ""}
       <label>Доступ к камерам (бот зовёт по /помогите)</label>${sel(emp.camera_access, "f_camera").replace("<select ", `<select onchange="document.getElementById('f_cam_pvz').style.display=this.value==='true'?'':'none'" `)}
-      ${camBox}`, async () => {
+      ${camBox}`)}`, async () => {
       const name = $v("f_name").trim();
       const user = $v("f_username").trim().replace(/^@/, "");
       if (!name) { toast("Введите имя"); return false; }
@@ -181,7 +181,7 @@
     catch (e) { toast("🚫 " + (e.message || e)); }
   });
   A.act("emp-hard", async (id) => {
-    if (!confirm(`Удалить «${byId(id)?.full_name || ""}» ПОЛНОСТЬЮ И НЕМЕДЛЕННО? Отменить будет нельзя.`)) return;
+    if (!(await A.ask({ icon: "alert", okText: "Удалить навсегда", title: `Удалить «${byId(id)?.full_name || ""}» полностью?`, text: "Данные удалятся сразу, отменить нельзя." }))) return;
     try { await Api.hardDeleteEmployee(id); await reload(); A.closeModal(); A.render(); toast("✅ Удалён полностью"); }
     catch (e) { toast("🚫 " + (e.message || e)); }
   });

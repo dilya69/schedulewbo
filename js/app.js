@@ -137,32 +137,74 @@ const App = (() => {
     return { id: "demo", tg_id: 0, full_name: "Демо-пользователь", position: "Менеджер", avatar_emoji: "👤", is_admin: true };
   }
 
-  async function reloadAll() {
-    if (state.demo) return;
-    state.pvz = await Api.getPvzList();
-    try { state.payRules = await Api.getPayRules(); }
-    catch (e) { console.warn("Фикс. суммы не загрузились, считаю по встроенной таблице:", e); state.payRules = null; }
-    await reloadShifts();
-    state.employees = await Api.getEmployees();
-    state.bonusesFines = state.employee.is_admin ? await Api.getBonusesFines(state.year, state.month) : [];
-    try {
-      state.allowances = await Api.getAllowances();
-    } catch (e) { console.warn("Надбавки не загрузились:", e); state.allowances = []; }
-    try { state.acceptance = await Api.getAcceptance(state.year, state.month); }
-    catch (e) { console.warn("Приёмка не загрузилась:", e); state.acceptance = []; }
-    state.myRequests = await Api.getMyPendingRequests();
-    if (state.employee.is_admin) {
-      state.requests = await Api.getPendingRequests();
-    }
-    await reloadWishes();
-    try {
-      state.notif = await Api.getNotificationSettings();
-    } catch (e) {
-      console.warn("Настройки уведомлений не загрузились:", e);
-      state.notif = null;
-    }
+  // Все данные открытого месяца одним снимком; state не трогает.
+  // Необязательные части при ошибке оставляют то, что уже показано.
+  async function fetchData() {
+    const { year, month } = state;
+    const admin = state.employee.is_admin;
+    const keep = (request, current, what) => request.catch((e) => { console.warn(what, e); return current; });
+    const [pvz, payRules, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
+      myRequests, requests, wishEnabled, wishes, notif] = await Promise.all([
+      Api.getPvzList(),
+      keep(Api.getPayRules(), state.payRules ?? null, "Фикс. суммы не загрузились, считаю по встроенной таблице:"),
+      Api.getShiftsForMonth(year, month),
+      admin ? Api.getShiftOverlaps(year, month) : [],
+      fetchNextShifts(),
+      Api.getEmployees(),
+      admin ? Api.getBonusesFines(year, month) : [],
+      keep(Api.getAllowances(), state.allowances, "Надбавки не загрузились:"),
+      keep(Api.getAcceptance(year, month), state.acceptance, "Приёмка не загрузилась:"),
+      Api.getMyPendingRequests(),
+      admin ? Api.getPendingRequests() : [],
+      keep(Api.getWishMonth(wishMonthKey()), state.wishEnabled, "Пожелания не загрузились:"),
+      keep(Api.getWishes(wishMonthKey()), state.wishes, "Пожелания не загрузились:"),
+      keep(Api.getNotificationSettings(), state.notif, "Настройки уведомлений не загрузились:"),
+    ]);
+    return { pvz, payRules, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
+      myRequests, requests, wishEnabled, wishes, notif };
+  }
+
+  function applyData(data) {
+    Object.assign(state, data);
+    loaded = { at: Date.now(), day: ShiftClock.today() };
     renderAll();
   }
+
+  async function reloadAll() {
+    if (state.demo) return;
+    applyData(await fetchData());
+  }
+
+  // ---------------- АВТООБНОВЛЕНИЕ ПРИ ВОЗВРАЩЕНИИ ----------------
+  // Приложение в Telegram подолгу висит свёрнутым: вернулись — тихо перечитываем график.
+  // Не мешаем человеку: открыта шторка или идёт ввод — не трогаем; нажал что-то, пока грузилось, —
+  // ответ выбрасываем (мог устареть) и обновимся в следующий раз.
+  const STALE_MS = 30000;
+  let loaded = null, refreshing = false, taps = 0;
+  document.addEventListener("click", () => { taps++; }, true);
+  const userBusy = () => !!document.querySelector("#modalOverlay.show, #confirmOverlay.show")
+    || !!document.activeElement?.matches("input:not([type=file]), textarea, select");
+
+  async function refreshOnReturn() {
+    if (document.hidden || state.demo || !loaded || refreshing || userBusy() || Date.now() - loaded.at < STALE_MS) return;
+    refreshing = true;
+    const before = `${taps}|${state.year}|${state.month}`;
+    try {
+      const data = await fetchData();
+      if (userBusy() || before !== `${taps}|${state.year}|${state.month}`) return;
+      // ничего не изменилось и день тот же — не перерисовываем, чтобы экран не мигал
+      const same = loaded.day === ShiftClock.today()
+        && Object.keys(data).every((k) => JSON.stringify(data[k]) === JSON.stringify(state[k]));
+      if (same) loaded.at = Date.now();
+      else applyData(data);
+    } catch (e) {
+      console.warn("Не удалось обновить при возвращении:", e);
+    } finally {
+      refreshing = false;
+    }
+  }
+  document.addEventListener("visibilitychange", refreshOnReturn);
+  window.Telegram?.WebApp?.onEvent?.("activated", refreshOnReturn); // Bot API 8.0+: вернулись из свёрнутого вида
 
   async function reloadShifts() {
     if (state.demo) return;
@@ -172,15 +214,19 @@ const App = (() => {
   }
 
   // Ближайшие смены (до трёх) и напарники на эти дни — для карточки на вкладке «Смены»
-  async function loadNextShifts() {
+  async function fetchNextShifts() {
     try {
       const list = (await Api.getUpcomingShifts(state.employee.id, ShiftClock.today())).filter((s) => !ShiftClock.isOver(s)).slice(0, 3);
       const mates = list.length ? await Api.getShiftsOnDates([...new Set(list.map((s) => s.shift_date))]) : [];
-      state.next = { list, mates };
+      return { list, mates };
     } catch (e) {
       console.warn("Ближайшие смены не загрузились:", e);
-      state.next = { list: [], mates: [] };
+      return { list: [], mates: [] };
     }
+  }
+
+  async function loadNextShifts() {
+    state.next = await fetchNextShifts();
     renderNextShift();
   }
 
@@ -2075,7 +2121,7 @@ const App = (() => {
       }
     }
     refreshIcons();
-    if (empF.tr || empF.pvz) filterEmployees();
+    filterEmployees(); // перерисовка не должна сбрасывать поиск и фильтры
   }
 
   function openEmployeeScheduleModal(employeeId) {

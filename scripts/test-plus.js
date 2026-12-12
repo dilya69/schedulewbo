@@ -1,21 +1,25 @@
-// «Имя+» и «Имя?»: разбор ячеек, оплата и расписание уведомлений о смене под вопросом
+// «Имя+», «Имя*» и «Имя?»: разбор ячеек, оплата и расписание уведомлений о смене под вопросом
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const { parseCell } = require("../js/sheet-import.js");
 const Pay = require("../js/pay.js");
 
-for (const t of ["Женя+", "Женя +", "Женя++"]) assert.deepStrictEqual([parseCell(t).name, parseCell(t).bonus, parseCell(t).from], ["Женя", true, null], t);
+for (const t of ["Женя+", "Женя +", "Женя++"]) assert.deepStrictEqual([parseCell(t).name, parseCell(t).bonus, parseCell(t).star], ["Женя", true, false], t);
 for (const t of ["Женя+ с 17", "Женя с 17+", "Женя + с 17"]) assert.deepStrictEqual([parseCell(t).name, parseCell(t).bonus, parseCell(t).from], ["Женя", true, "17:00"], t);
+for (const t of ["Женя*", "Женя *"]) assert.deepStrictEqual([parseCell(t).name, parseCell(t).star], ["Женя", true], t);
+assert.strictEqual(parseCell("Женя* с 17").kind, "error");
 assert.deepStrictEqual([parseCell("Тася с 17?").name, parseCell("Тася с 17?").tentative], ["Тася", true]);
 
 const pvz = { id: "p", name: "Тест", full_shift_pay: 3000, default_start_time: "09:00:00", default_end_time: "21:00:00" };
 const ctx = { employee: () => ({}), firstShiftDate: () => null, fixedRules: () => [] };
 const full = { shift_date: "2026-12-10", start_time: "09:00", end_time: "21:00", status: "confirmed" };
 assert.strictEqual(Pay.shiftAmount(full, pvz, ctx), 3000);
-assert.strictEqual(Pay.shiftAmount({ ...full, no_time: true, plus: true }, pvz, ctx), 0);
+assert.strictEqual(Pay.shiftAmount({ ...full, plus: true }, pvz, ctx), 3000);
+assert.strictEqual(Pay.shiftAmount({ ...full, no_time: true }, pvz, ctx), 0);
 assert.strictEqual(Pay.shiftAmount({ ...full, status: "tentative" }, pvz, ctx), 0);
-assert.strictEqual(Pay.plusLabel([{ ...full, plus: true }, { ...full, shift_date: "2026-12-03", plus: true }, { ...full, plus: true, status: "tentative" }]), "2 плюсика (03.12, 10.12)");
+assert.strictEqual(Pay.marksLabel([{ ...full, plus: true }, { ...full, shift_date: "2026-12-03", plus: true }, { ...full, no_time: true }]), "2 плюсика (03.12, 10.12) · 1 звёздочка (10.12)");
+assert.deepStrictEqual([Pay.nameMark({ plus: true }, false), Pay.nameMark({ no_time: true }, true), Pay.nameMark({ plus: true, status: "tentative" }, false)], ["", "*", "?"]);
 
 // уведомления: берём блок <logic> из функции
 const src = fs.readFileSync(path.join(__dirname, "../supabase/functions/send-reminders/index.ts"), "utf8");
@@ -46,6 +50,6 @@ const row = { ...first, id: "s1" };
 assert.strictEqual(run("Тася с 17?", [row]).changeCount, 0);
 const ok = run("Тася с 17", [row]);
 assert.deepStrictEqual([ok.updates[0].id, ok.updates[0].status, ok.inserts.length, ok.deletes.length], ["s1", "confirmed", 0, 0]);
-const plus = run("Тася+", [{ ...row, status: "confirmed", start_time: "09:00" }]);
-assert.deepStrictEqual([plus.updates[0].no_time, plus.updates[0].plus, plus.deletes.length], [true, true, 0]);
+const plus = run("Тася*", [{ ...row, status: "confirmed", start_time: "09:00" }]);
+assert.deepStrictEqual([plus.updates[0].no_time, plus.updates[0].plus, plus.deletes.length], [true, false, 0]);
 console.log("import: ok");

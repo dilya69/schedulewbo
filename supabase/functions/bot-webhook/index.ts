@@ -274,8 +274,8 @@ function nameLink(e: any): string {
   return name;
 }
 
-// «Имя+» без времени и «Имя?» (ждём отмашки)
-const nameMark = (s: any) => (s.plus ? "+" : "") + (s.status === "tentative" ? "?" : "");
+// «Имя?» (ждём отмашки); отметки «+» и «*» только для админов и в эти списки не выводятся
+const nameMark = (s: any) => (s.status === "tentative" ? "?" : "");
 const shiftTime = (s: any) => (s.no_time ? "без времени" : `${hhmm(s.start_time)}–${hhmm(s.end_time)}`);
 
 function shiftLine(s: any, names: Map<string, string>): string {
@@ -301,7 +301,7 @@ async function buildSchedule(period: string, pvzId: string, plain = false, onlyI
     : pvzId === "a" ? pvzList : pvzList.filter((p: any) => p.id === pvzId);
 
   let q =
-    `shifts?select=shift_date,start_time,end_time,status,pvz_id,employee_id,plus,no_time` +
+    `shifts?select=shift_date,start_time,end_time,status,pvz_id,employee_id,no_time` +
     `&shift_date=gte.${from}&shift_date=lte.${to}&order=shift_date.asc,start_time.asc`;
   if (onlyIds) q += `&pvz_id=in.(${onlyIds.join(",")})`;
   else if (pvzId !== "a") q += `&pvz_id=eq.${pvzId}`;
@@ -370,7 +370,7 @@ async function buildMy(empId: string, offset: number) {
 
   const [shifts, pvzList] = await Promise.all([
     db(
-      `shifts?select=shift_date,start_time,end_time,status,pvz_id,plus,no_time&employee_id=eq.${empId}` +
+      `shifts?select=shift_date,start_time,end_time,status,pvz_id,no_time&employee_id=eq.${empId}` +
         `&shift_date=gte.${mon}&shift_date=lte.${sun}&order=shift_date.asc,start_time.asc`,
     ),
     loadPvz(false),

@@ -872,7 +872,7 @@ const App = (() => {
       return `<div class="tw-row${phase === "over" ? " done" : ""}"${emp ? ` onclick="App.goToEmployee('${emp.id}')"` : ""}>
         <span class="tw-ava" style="background:${colorForName(name)}">${ava}</span>
         <span class="tw-main">
-          <span class="tw-name">${escapeHtml(name + Pay.nameMark(s))}${phase === "going" ? `<span class="tw-live" title="Сейчас на смене"></span>` : ""}</span>
+          <span class="tw-name">${escapeHtml(name + Pay.nameMark(s, state.employee.is_admin))}${phase === "going" ? `<span class="tw-live" title="Сейчас на смене"></span>` : ""}</span>
           <span class="tw-time">${ico("clock")}${shiftTimeLabel(s)}</span>
         </span>
         ${tgUsername ? `<button type="button" class="tw-chat" onclick="event.stopPropagation(); App.openChat('${tgUsername}')" aria-label="Написать">${ico("message-circle")}</button>` : ""}
@@ -1003,7 +1003,7 @@ const App = (() => {
       const isMine = shift.employee_id === state.employee.id;
       const empName = shift.employees?.full_name || "?";
       const clash = state.isAdminView && clashShiftIds().has(shift.id);
-      return `<span class="pc-sh ${isMine ? "mine" : ""} ${clash ? "clash" : ""} ${shift.status === "tentative" ? "maybe" : ""}" style="--pc:${colorForName(empName)};"><b class="name-chip">${escapeHtml(empName + Pay.nameMark(shift))}</b>${time}</span>`;
+      return `<span class="pc-sh ${isMine ? "mine" : ""} ${clash ? "clash" : ""} ${shift.status === "tentative" ? "maybe" : ""}" style="--pc:${colorForName(empName)};"><b class="name-chip">${escapeHtml(empName + Pay.nameMark(shift, state.employee.is_admin))}</b>${time}</span>`;
     }
     const act = shift.status === "pending" && state.isAdminView
       ? `App.openShiftRequestsModal('${shift.id}')`
@@ -1541,7 +1541,7 @@ const App = (() => {
         const emp = state.employees.find((e) => e.id === s.employee_id);
         const user = safeUser(emp?.tg_username);
         return `<div class="day-shift-row" onclick="App.goToEmployee('${s.employee_id}')">
-          <div class="left">${ico("user-round")}<span class="dsr-name">${escapeHtml((s.employees?.full_name || "—") + Pay.nameMark(s))}</span><span class="dsr-time">${timeLabel}</span></div>
+          <div class="left">${ico("user-round")}<span class="dsr-name">${escapeHtml((s.employees?.full_name || "—") + Pay.nameMark(s, state.employee.is_admin))}</span><span class="dsr-time">${timeLabel}</span></div>
           ${user ? `<button type="button" class="dsr-chat" onclick="event.stopPropagation(); App.openChat('${user}')" aria-label="Написать">${ico("message-circle")}</button>` : ""}
         </div>`;
       }
@@ -1571,7 +1571,7 @@ const App = (() => {
     const rowsHtml = dayShifts.map((s) => {
       let label, clickAttr;
       if (s.employee_id) {
-        label = escapeHtml((s.employees?.full_name || "—") + Pay.nameMark(s));
+        label = escapeHtml((s.employees?.full_name || "—") + Pay.nameMark(s, state.employee.is_admin));
         clickAttr = `App.openShiftForm('${pvzId}', '${dStr}', '${s.id}')`;
       } else if (s.status === "pending") {
         const cnt = state.requests.filter((r) => r.shift_id === s.id).length;
@@ -1899,7 +1899,7 @@ const App = (() => {
   function ringText(s) {
     const st = ShiftClock.state(s);
     const time = shiftTimeLabel(s);
-    if (st.phase === "short") return { st, top: "смена", big: s.duration_minutes ? fmtDuration(s.duration_minutes) : Pay.nameMark(s), bottom: "без точного времени" };
+    if (st.phase === "short") return { st, top: "смена", big: s.duration_minutes ? fmtDuration(s.duration_minutes) : "—", bottom: "без точного времени" };
     if (st.phase === "far") {
       const n = ShiftClock.daysUntil(s.shift_date);
       return { st, top: "через", big: `${n} ${plural(n, "день", "дня", "дней")}`, bottom: time };
@@ -2032,7 +2032,7 @@ const App = (() => {
       return `<div class="my-shift-card${go}" style="border-left-color:${pvzColor};">
         <div class="info">
           <div class="pzv-name"><i data-lucide="building-2"></i> ${escapeHtml(pvzName)}</div>
-          <div class="date-time">${dateLabel} • ${shiftTimeLabel(it.shift || { start_time: it.start, end_time: it.end })}${it.shift?.plus ? " · +" : ""}</div>
+          <div class="date-time">${dateLabel} • ${shiftTimeLabel(it.shift || { start_time: it.start, end_time: it.end })}${it.shift && state.employee.is_admin ? " " + Pay.nameMark({ plus: it.shift.plus, no_time: it.shift.no_time }, true) : ""}</div>
           ${it.pending ? `<div class="status-badge pending"><i data-lucide="clock"></i> Заявка отправлена</div>` : ""}
         </div>
         ${go ? ico("calendar-days") : ""}
@@ -2152,7 +2152,7 @@ const App = (() => {
 
     openModal(`График: ${name} — ${MONTHS[state.month]} ${state.year}`, `
       ${rows || '<div class="center-msg">В этом месяце смен нет</div>'}
-      ${shifts.length ? `<div style="display:flex; justify-content:space-between; font-weight:700; font-size:14px; padding:10px 0 2px; color:var(--text); border-top:1px solid var(--border); margin-top:6px;"><span>${shifts.filter(Pay.isWorked).length} смен, итого${Pay.plusLabel(shifts) ? " · " + Pay.plusLabel(shifts) : ""}</span><span>${fmtRub(total)}</span></div>` : ""}
+      ${shifts.length ? `<div style="display:flex; justify-content:space-between; font-weight:700; font-size:14px; padding:10px 0 2px; color:var(--text); border-top:1px solid var(--border); margin-top:6px;"><span>${shifts.filter(Pay.isWorked).length} смен, итого${state.employee.is_admin && Pay.marksLabel(shifts) ? " · " + Pay.marksLabel(shifts) : ""}</span><span>${fmtRub(total)}</span></div>` : ""}
     `, null);
   }
 
@@ -2720,8 +2720,8 @@ const App = (() => {
           <div class="right">${myAcc > 0 ? "+" : "−"}${fmtRub(Math.abs(myAcc))}</div>
         </div>`);
     }
-    const pluses = Pay.plusLabel(myShifts);
-    if (pluses) confirmedRows.push(`<div class="profile-income-item"><div class="left"><div class="title"><i data-lucide="plus"></i> Плюсики</div><div class="desc">${pluses}</div></div></div>`);
+    const marks = state.employee.is_admin ? Pay.marksLabel(myShifts) : "";
+    if (marks) confirmedRows.push(`<div class="profile-income-item"><div class="left"><div class="title"><i data-lucide="plus"></i> Отметки</div><div class="desc">${marks}</div></div></div>`);
     const rows = pendingRows.concat(confirmedRows);
 
     incomeContainer.innerHTML = periodToggleHtml() + (rows.join("") || `<div class="center-msg">Пока нет данных за выбранный период</div>`);
@@ -2941,7 +2941,7 @@ const App = (() => {
       if (fineSum) parts.push(`штрафа −${fmtRub(fineSum)}`);
       const withNote = parts.length ? `<div class="details" style="color:var(--accent);">с учётом ${parts.join(", ")}</div>` : "";
       const workedN = empShifts.filter(Pay.isWorked).length;
-      const pluses = Pay.plusLabel(empShifts);
+      const pluses = Pay.marksLabel(empShifts);
       totalShiftsAll += workedN;
 
       const empPvzIds = new Set(empShifts.map((s) => s.pvz_id));
@@ -3793,8 +3793,8 @@ const App = (() => {
         `${escapeHtml(d.block)}, ${dm(d.date)}: ${escapeHtml(d.name)}`));
     }
     if (p.bonuses.length) {
-      h += sec("", `Помечено «+» (бонус): ${p.bonuses.length}`, lines(p.bonuses, 6, (b) =>
-        `${dm(b.date)} ${escapeHtml(b.pvz)}: ${escapeHtml(b.name)}`) + `<div class="imp-hint">Без времени — в календаре «Имя+», как полная смена не считается. Плюсики видны в зарплате с датами.</div>`);
+      h += sec("", `Помечено «+» или «*»: ${p.bonuses.length}`, lines(p.bonuses, 6, (b) =>
+        `${dm(b.date)} ${escapeHtml(b.pvz)}: ${escapeHtml(b.name)}`) + `<div class="imp-hint">«+» — обычная смена с надбавкой, «*» — без времени, только надбавка. Отметки и даты видят только админы.</div>`);
     }
     if (p.tentatives.length) {
       h += sec("", `Под вопросом («?»): ${p.tentatives.length}`, lines(p.tentatives, 8, (b) =>
@@ -3872,7 +3872,7 @@ const App = (() => {
   }
 
   function buildPayroll() {
-    let csv = csvRow(["Сотрудник", "Смены", "Сумма по тарифам", "Бонусы", "Штрафы", "Итого", "Плюсики"]);
+    let csv = csvRow(["Сотрудник", "Смены", "Сумма по тарифам", "Бонусы", "Штрафы", "Итого", "Плюсики и звёздочки"]);
     state.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e)).forEach((e) => {
       const empShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, state.payPeriod));
       const base = empShifts.reduce((sum, s) => sum + shiftAmount(s, state.pvz.find((p) => p.id === s.pvz_id)), 0);
@@ -3882,7 +3882,7 @@ const App = (() => {
       const alSum = allowancesFor(e.id, state.payPeriod).reduce((s, a) => s + a.amount, 0);
       const accSum = acceptanceFor(e.id, state.payPeriod);
       const total = base + bonusSum + alSum + accSum - fineSum;
-      csv += csvRow([fullName(e), empShifts.filter(Pay.isWorked).length, moneyVal(base), moneyVal(bonusSum + alSum + accSum), fineSum, moneyVal(total), Pay.plusLabel(empShifts)]);
+      csv += csvRow([fullName(e), empShifts.filter(Pay.isWorked).length, moneyVal(base), moneyVal(bonusSum + alSum + accSum), fineSum, moneyVal(total), Pay.marksLabel(empShifts)]);
     });
     return { csv, name: `payroll_${state.year}_${state.month + 1}${periodSuffix()}.csv` };
   }

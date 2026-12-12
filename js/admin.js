@@ -229,7 +229,7 @@ const Admin = (() => {
           if (!s.employee_id) return s.status === "pending" ? '<span class="ch pend">? есть отклики</span>' : '<span class="ch q">? свободна</span>';
           const lb = timeLabel(s, p);
           const bad = todayClash.has(s.id);
-          return `<span class="ch${bad ? " clash" : ""}" style="background:${tint(p.color, 42)}">${bad ? "⚠ " : ""}${esc((s.employees?.full_name || "?") + Pay.nameMark(s))}${lb ? ` <i>${lb}</i>` : ""}</span>`;
+          return `<span class="ch${bad ? " clash" : ""}" style="background:${tint(p.color, 42)}">${bad ? "⚠ " : ""}${esc((s.employees?.full_name || "?") + Pay.nameMark(s, true))}${lb ? ` <i>${lb}</i>` : ""}</span>`;
         }).join("");
         return `<button class="trow ${p.id === S.pvzId ? "on" : ""}" data-tp="${p.id}" style="border-left-color:${p.color};${p.id === S.pvzId ? `background:${tint(p.color, 14)}` : ""}" data-tip="Открыть график этого ПВЗ">
           <span class="mtag ${p.marketplace === "wb" ? "wb" : "ozon"}">${p.marketplace === "wb" ? "WB" : "Ozon"}</span>
@@ -411,7 +411,7 @@ const Admin = (() => {
         if (!s.employee_id) return s.status === "pending" ? '<div class="ch pend">? есть отклики</div>' : '<div class="ch q">? свободна</div>';
         const lb = timeLabel(s, p);
         const bad = clash.has(s.id);
-        return `<div class="ch${bad ? " clash" : ""}" style="background:${tint(c, 42)}"${bad ? ' data-tip="Этот человек в это время ещё на другом ПВЗ"' : ""}>${bad ? "⚠ " : ""}${esc((s.employees?.full_name || "?") + Pay.nameMark(s))}${lb ? ` <i>${lb}</i>` : ""}</div>`;
+        return `<div class="ch${bad ? " clash" : ""}" style="background:${tint(c, 42)}"${bad ? ' data-tip="Этот человек в это время ещё на другом ПВЗ"' : ""}>${bad ? "⚠ " : ""}${esc((s.employees?.full_name || "?") + Pay.nameMark(s, true))}${lb ? ` <i>${lb}</i>` : ""}</div>`;
       }).join("") : "";
       const today = inM && isCurrentMonth() && d === now.getDate();
       cells += `<div class="c ${inM ? "" : "dim"} ${today ? "today" : ""}" ${inM ? `data-d="${d}"` : ""} style="background:${inM ? "rgba(255,255,255,.72)" : tint(c, 14)};${inM && d === S.sel ? `outline:2px solid ${c};outline-offset:-2px` : ""}"><span class="n">${num}</span>${chips}</div>`;
@@ -421,7 +421,7 @@ const Admin = (() => {
     const rows = dayShifts(p.id, sel).map((s) => {
       const lb = timeLabel(s, p);
       const answer = s.status !== "tentative" ? "" : s.confirm_answer === "yes" ? " · ответ: выйдет" : s.confirm_answer === "no" ? " · ответ: не сможет" : " · ответа нет";
-      const who = s.employee_id ? `${esc((s.employees?.full_name || "?") + Pay.nameMark(s))} · ${lb || (s.no_time ? "без времени" : "вся смена")}${answer}` : "Свободная смена";
+      const who = s.employee_id ? `${esc((s.employees?.full_name || "?") + Pay.nameMark(s, true))} · ${lb || (s.no_time ? "без времени" : "вся смена")}${answer}` : "Свободная смена";
       return `<div class="row"><span>${who}</span><span style="display:flex;gap:4px"><button class="sm" data-act="shift-edit:${s.id}" data-tip="Изменить смену" style="padding:3px 9px">✎</button><button class="sm" data-x="${s.id}" data-tip="Убрать смену" style="padding:3px 9px">✕</button></span></div>`;
     }).join("");
     const dow = WD[new Date(S.year, S.month, sel).getDay()];

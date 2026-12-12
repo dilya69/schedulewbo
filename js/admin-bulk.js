@@ -221,7 +221,7 @@
     const wd = A.WD[new Date(S.year, S.month, CE.day).getDay()];
     const rows = list.map((s) => {
       const lb = A.timeLabel(s, p);
-      const who = s.employee_id ? `${esc((s.employees?.full_name || "?") + Pay.nameMark(s))}${lb ? ` <i>${lb}</i>` : ""}` : "свободная смена";
+      const who = s.employee_id ? `${esc((s.employees?.full_name || "?") + Pay.nameMark(s, true))}${lb ? ` <i>${lb}</i>` : ""}` : "свободная смена";
       return `<div class="cer"><span class="cew ${s.employee_id ? "" : "fr"}" ${s.employee_id ? `style="background:${A.tint(p.color, 42)}"` : ""}>${who}</span>
         <button class="cex" data-ce="edit:${s.id}" title="Изменить время и сумму">✎</button>
         <button class="cex" data-ce="${s.employee_id ? "clear" : "del"}:${s.id}" title="${s.employee_id ? "Убрать сотрудника со смены" : "Удалить свободную смену"}">✕</button></div>`;

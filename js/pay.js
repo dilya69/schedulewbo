@@ -87,16 +87,20 @@ const Pay = (() => {
 
   // Отработанная смена: не «Имя?» (ждём отмашки) и не «Имя+» без времени
   const isWorked = (s) => s.status !== "tentative" && !s.no_time;
-  // даты плюсиков за набор смен сотрудника (по одному на каждую запись с «+»)
-  const plusDates = (shifts) => shifts.filter((s) => s.plus && s.status !== "tentative").map((s) => s.shift_date).sort();
-  function plusLabel(shifts) {
-    const d = plusDates(shifts);
-    if (!d.length) return "";
-    const word = d.length % 10 === 1 && d.length % 100 !== 11 ? "плюсик" : [2, 3, 4].includes(d.length % 10) && ![12, 13, 14].includes(d.length % 100) ? "плюсика" : "плюсиков";
-    return `${d.length} ${word} (${d.map((x) => `${x.slice(8, 10)}.${x.slice(5, 7)}`).join(", ")})`;
+  // Отметки «+» (смена с надбавкой) и «*» (без времени, только надбавка) видят только админы
+  const markDates = (shifts, field) => shifts.filter((s) => s[field] && s.status !== "tentative").map((s) => s.shift_date).sort();
+  const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many);
+  function marksLabel(shifts) {
+    return [["plus", "плюсик", "плюсика", "плюсиков"], ["no_time", "звёздочка", "звёздочки", "звёздочек"]]
+      .map(([field, ...words]) => {
+        const d = markDates(shifts, field);
+        return d.length ? `${d.length} ${plural(d.length, ...words)} (${d.map((x) => `${x.slice(8, 10)}.${x.slice(5, 7)}`).join(", ")})` : "";
+      })
+      .filter(Boolean).join(" · ");
   }
-  // знак у имени в календаре: «Тася+», «Тася?»
-  const nameMark = (s) => (s.plus ? "+" : "") + (s.status === "tentative" ? "?" : "");
+  const marksShort = (shifts) => ["plus", "no_time"].map((f, i) => { const n = markDates(shifts, f).length; return n ? `${"+*"[i]}${n}` : ""; }).filter(Boolean).join(" ");
+  // знак у имени: «?» виден всем, «+» и «*» — только админу
+  const nameMark = (s, admin) => (admin && s.plus ? "+" : "") + (admin && s.no_time ? "*" : "") + (s.status === "tentative" ? "?" : "");
 
   function shiftAmount(shift, pvz, ctx) {
     if (shift.status === "tentative") return 0;
@@ -161,7 +165,7 @@ const Pay = (() => {
     return half * (!period || period === "full" ? 2 : 1);
   }
 
-  return { shiftAmount, isWorked, plusDates, plusLabel, nameMark, isTraineeOn, isTraineePosition, inPeriod, bfHalf, bfInPeriod, allowanceAmount, TICKET_HALF_PAY, FIXED_PAY, FIXED_PAY_FROM };
+  return { shiftAmount, isWorked, marksLabel, marksShort, nameMark, isTraineeOn, isTraineePosition, inPeriod, bfHalf, bfInPeriod, allowanceAmount, TICKET_HALF_PAY, FIXED_PAY, FIXED_PAY_FROM };
 })();
 
 if (typeof module !== "undefined") module.exports = Pay;

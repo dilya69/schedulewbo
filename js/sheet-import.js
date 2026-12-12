@@ -61,9 +61,10 @@ const SheetImport = (() => {
     if (dangling.test(s)) { tentative = true; s = s.replace(dangling, "").trim(); }
     if (tentative) s = s.replace(/\s+[сc]\s+(?=до\s*\d)/i, " "); // «Катя с? до 15» -> «Катя до 15»
 
-    let bonus = false, training = false;
-    // «+» может стоять где угодно после имени: «Катя+», «Катя + с 17», «Катя с 17+»
+    let bonus = false, star = false, training = false;
+    // «+» (смена с надбавкой) и «*» (без времени, только надбавка) могут стоять где угодно после имени
     if (/\+/.test(s)) { bonus = true; s = clean(s.replace(/\++/g, " ")); }
+    if (/\*/.test(s)) { star = true; s = clean(s.replace(/\*+/g, " ")); }
     // «Матвей обуч» / «Матвей обуч.» — стажировка: оплата обычная, но админу показываем отдельно
     if (/\s+обуч\.?$/i.test(s)) { training = true; s = s.replace(/\s+обуч\.?$/i, "").trim(); }
 
@@ -86,8 +87,9 @@ const SheetImport = (() => {
     if ((m[2] && !from) || (m[3] && !to)) return { kind: "error", error: "не понял время" };
     if (!name) return { kind: "error", error: "нет имени" };
     if (duration && (from || to)) return { kind: "error", error: "укажите либо «с…до…», либо длительность в часах, а не оба сразу" };
+    if (star && (from || to || duration)) return { kind: "error", error: "«*» значит «без времени»: уберите время или звёздочку" };
     if (name === "?") return { kind: "free", from, to, duration };
-    return { kind: "person", name, key: normKey(name), from, to, bonus, training, tentative, duration };
+    return { kind: "person", name, key: normKey(name), from, to, bonus, star, training, tentative, duration };
   }
 
   // ---------- разбор книги Excel ----------
@@ -321,12 +323,12 @@ const SheetImport = (() => {
             plan.skippedEntries++; unsafe = true; continue;
           }
           if (desired.some((d) => d.empId === r.id)) plan.duplicatePeople.push({ block: blk.title, date, name: en.name, cell: en.cell });
-          // «Имя?» — ждём отмашки; «Имя+» без времени — человек добавлен, но это не полная смена
+          // «Имя?» — ждём отмашки; «Имя+» — обычная смена с отметкой; «Имя*» — без времени, как смена не оплачивается
           const status = en.tentative ? "tentative" : "confirmed";
-          const noTime = !!en.bonus && !en.from && !en.to && !dur;
+          const noTime = !!en.star;
           desired.push({ empId: r.id, start, end, dur, cell: en.cell, status, plus: !!en.bonus, noTime });
           if (en.tentative) plan.tentatives.push({ pvz: pvz.name, date, name: en.name, start, end, dur });
-          if (en.bonus) plan.bonuses.push({ pvz: pvz.name, date, name: en.name });
+          if (en.bonus || en.star) plan.bonuses.push({ pvz: pvz.name, date, name: en.name + (en.bonus ? "+" : "") + (en.star ? "*" : "") });
           if (en.training) plan.trainings.push({ pvz: pvz.name, date, name: en.name });
         }
         if (unsafe) plan.unsafeDays.push({ block: blk.title, date });

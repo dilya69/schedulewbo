@@ -172,7 +172,7 @@
       if (!emp && $v("f_empn").trim()) { toast(`🚫 Нет сотрудника «${$v("f_empn").trim()}». Выберите из списка или очистите поле`); return false; }
       if (emp && !dur) {
         const toM = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
-        const clash = S.shifts.find((x) => x.id !== ctx.id && x.employee_id === emp && x.shift_date === date && !x.duration_minutes && toM(hm(x.start_time)) < toM(e2) && toM(hm(x.end_time)) > toM(s));
+        const clash = S.shifts.find((x) => x.id !== ctx.id && x.employee_id === emp && x.shift_date === date && !x.duration_minutes && !x.no_time && x.status !== "tentative" && toM(hm(x.start_time)) < toM(e2) && toM(hm(x.end_time)) > toM(s));
         if (clash && !(await A.ask({ icon: "alert", danger: false, okText: "Всё равно", title: "Смены пересекаются", text: `${fullName(S.employees.find((x) => x.id === emp))} уже стоит в этот день с пересекающимся временем. Всё равно сохранить?` }))) return false;
       }
       const am = document.getElementById("f_amount");

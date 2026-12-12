@@ -85,11 +85,25 @@ const Pay = (() => {
     return best ? Number(best.amount) : null;
   }
 
+  // Отработанная смена: не «Имя?» (ждём отмашки) и не «Имя+» без времени
+  const isWorked = (s) => s.status !== "tentative" && !s.no_time;
+  // даты плюсиков за набор смен сотрудника (по одному на каждую запись с «+»)
+  const plusDates = (shifts) => shifts.filter((s) => s.plus && s.status !== "tentative").map((s) => s.shift_date).sort();
+  function plusLabel(shifts) {
+    const d = plusDates(shifts);
+    if (!d.length) return "";
+    const word = d.length % 10 === 1 && d.length % 100 !== 11 ? "плюсик" : [2, 3, 4].includes(d.length % 10) && ![12, 13, 14].includes(d.length % 100) ? "плюсика" : "плюсиков";
+    return `${d.length} ${word} (${d.map((x) => `${x.slice(8, 10)}.${x.slice(5, 7)}`).join(", ")})`;
+  }
+  // знак у имени в календаре: «Тася+», «Тася?»
+  const nameMark = (s) => (s.plus ? "+" : "") + (s.status === "tentative" ? "?" : "");
+
   function shiftAmount(shift, pvz, ctx) {
+    if (shift.status === "tentative") return 0;
     if (shift.custom_amount !== undefined && shift.custom_amount !== null && shift.custom_amount !== "") {
       return Number(shift.custom_amount);
     }
-    if (!pvz) return 0;
+    if (!pvz || shift.no_time) return 0;
 
     const trainee = isTraineeOn(shift.employee_id, shift.shift_date, ctx);
     const s0 = toMin(shift.start_time);
@@ -147,7 +161,7 @@ const Pay = (() => {
     return half * (!period || period === "full" ? 2 : 1);
   }
 
-  return { shiftAmount, isTraineeOn, isTraineePosition, inPeriod, bfHalf, bfInPeriod, allowanceAmount, TICKET_HALF_PAY, FIXED_PAY, FIXED_PAY_FROM };
+  return { shiftAmount, isWorked, plusDates, plusLabel, nameMark, isTraineeOn, isTraineePosition, inPeriod, bfHalf, bfInPeriod, allowanceAmount, TICKET_HALF_PAY, FIXED_PAY, FIXED_PAY_FROM };
 })();
 
 if (typeof module !== "undefined") module.exports = Pay;

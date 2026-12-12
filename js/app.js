@@ -498,8 +498,11 @@ const App = (() => {
     return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`;
   }
   function shiftTimeLabel(s) {
-    return s.duration_minutes ? fmtDuration(s.duration_minutes) : `${String(s.start_time || "").slice(0,5)}–${String(s.end_time || "").slice(0,5)}`;
+    const t = s.duration_minutes ? fmtDuration(s.duration_minutes) : s.no_time ? "без времени" : `${String(s.start_time || "").slice(0,5)}–${String(s.end_time || "").slice(0,5)}`;
+    return s.status === "tentative" ? `${t}, под вопросом` : t;
   }
+  // что ответил сотрудник на вопрос о смене «?» (видят админы в списке смен дня)
+  const answerNote = (s) => (s.status !== "tentative" ? "" : s.confirm_answer === "yes" ? " · ответ: выйдет" : s.confirm_answer === "no" ? " · ответ: не сможет" : " · ответа нет");
   function addMinutesToTime(t, m) {
     const [h, mi] = String(t).split(":").map(Number);
     const total = Math.min((h || 0) * 60 + (mi || 0) + m, 23 * 60 + 59);
@@ -568,7 +571,7 @@ const App = (() => {
       if (s.employee_id !== employeeId) return false;
       if (s.shift_date !== date) return false;
       if (excludeShiftId && s.id === excludeShiftId) return false;
-      if (s.duration_minutes) return false; // у смены «на N часов» нет точного времени — пересечений нет
+      if (s.duration_minutes || s.no_time || s.status === "tentative") return false; // без точного времени и под вопросом пересечений нет
       return st < s.end_time.slice(0, 5) && s.start_time.slice(0, 5) < en;
     }) || null;
   }
@@ -869,7 +872,7 @@ const App = (() => {
       return `<div class="tw-row${phase === "over" ? " done" : ""}"${emp ? ` onclick="App.goToEmployee('${emp.id}')"` : ""}>
         <span class="tw-ava" style="background:${colorForName(name)}">${ava}</span>
         <span class="tw-main">
-          <span class="tw-name">${escapeHtml(name)}${phase === "going" ? `<span class="tw-live" title="Сейчас на смене"></span>` : ""}</span>
+          <span class="tw-name">${escapeHtml(name + Pay.nameMark(s))}${phase === "going" ? `<span class="tw-live" title="Сейчас на смене"></span>` : ""}</span>
           <span class="tw-time">${ico("clock")}${shiftTimeLabel(s)}</span>
         </span>
         ${tgUsername ? `<button type="button" class="tw-chat" onclick="event.stopPropagation(); App.openChat('${tgUsername}')" aria-label="Написать">${ico("message-circle")}</button>` : ""}
@@ -938,6 +941,7 @@ const App = (() => {
 
   // Подпись смены в ячейке календаря: у полной смены её нет, иначе «с 15», «до 15», «9–15» или «2ч»
   function shiftCellTime(s, pvz) {
+    if (s.no_time) return "";
     if (s.duration_minutes) return fmtDuration(s.duration_minutes).replace(/ ч/g, "ч").replace(/ мин/g, "м");
     const open = String(pvz.default_start_time || "09:00").slice(0, 5);
     const close = String(pvz.default_end_time || "21:00").slice(0, 5);
@@ -954,7 +958,7 @@ const App = (() => {
     const open = hmToMin(pvz.default_start_time || "09:00");
     const close = hmToMin(pvz.default_end_time || "21:00");
     const iv = dayShifts
-      .filter((s) => s.employee_id && !s.duration_minutes)
+      .filter((s) => s.employee_id && !s.duration_minutes && Pay.isWorked(s))
       .map((s) => [hmToMin(s.start_time), hmToMin(s.end_time)])
       .sort((a, b) => a[0] - b[0]);
     if (!iv.length) return "none";
@@ -999,7 +1003,7 @@ const App = (() => {
       const isMine = shift.employee_id === state.employee.id;
       const empName = shift.employees?.full_name || "?";
       const clash = state.isAdminView && clashShiftIds().has(shift.id);
-      return `<span class="pc-sh ${isMine ? "mine" : ""} ${clash ? "clash" : ""}" style="--pc:${colorForName(empName)};"><b class="name-chip">${escapeHtml(empName)}</b>${time}</span>`;
+      return `<span class="pc-sh ${isMine ? "mine" : ""} ${clash ? "clash" : ""} ${shift.status === "tentative" ? "maybe" : ""}" style="--pc:${colorForName(empName)};"><b class="name-chip">${escapeHtml(empName + Pay.nameMark(shift))}</b>${time}</span>`;
     }
     const act = shift.status === "pending" && state.isAdminView
       ? `App.openShiftRequestsModal('${shift.id}')`
@@ -1056,7 +1060,7 @@ const App = (() => {
 
         // статистика считается по ВСЕМ сменам дня, а не только по видимым
         dayShifts.forEach((s) => {
-          if (!s.employee_id) return;
+          if (!s.employee_id || !Pay.isWorked(s)) return;
           totalShifts++;
           totalAmount += shiftAmount(s, pvz);
           if (s.employee_id === state.employee.id) mineCount++;
@@ -1537,7 +1541,7 @@ const App = (() => {
         const emp = state.employees.find((e) => e.id === s.employee_id);
         const user = safeUser(emp?.tg_username);
         return `<div class="day-shift-row" onclick="App.goToEmployee('${s.employee_id}')">
-          <div class="left">${ico("user-round")}<span class="dsr-name">${escapeHtml(s.employees?.full_name || "—")}</span><span class="dsr-time">${timeLabel}</span></div>
+          <div class="left">${ico("user-round")}<span class="dsr-name">${escapeHtml((s.employees?.full_name || "—") + Pay.nameMark(s))}</span><span class="dsr-time">${timeLabel}</span></div>
           ${user ? `<button type="button" class="dsr-chat" onclick="event.stopPropagation(); App.openChat('${user}')" aria-label="Написать">${ico("message-circle")}</button>` : ""}
         </div>`;
       }
@@ -1567,7 +1571,7 @@ const App = (() => {
     const rowsHtml = dayShifts.map((s) => {
       let label, clickAttr;
       if (s.employee_id) {
-        label = escapeHtml(s.employees?.full_name || "—");
+        label = escapeHtml((s.employees?.full_name || "—") + Pay.nameMark(s));
         clickAttr = `App.openShiftForm('${pvzId}', '${dStr}', '${s.id}')`;
       } else if (s.status === "pending") {
         const cnt = state.requests.filter((r) => r.shift_id === s.id).length;
@@ -1578,7 +1582,7 @@ const App = (() => {
         clickAttr = `App.openShiftForm('${pvzId}', '${dStr}', '${s.id}')`;
       }
       return `<div class="day-shift-row">
-        <div class="left" onclick="${clickAttr}">${label} • ${shiftTimeLabel(s)}</div>
+        <div class="left" onclick="${clickAttr}">${label} • ${shiftTimeLabel(s)}${answerNote(s)}</div>
         <button onclick="App.deleteShiftConfirm('${s.id}', '${pvzId}', ${day})" title="Удалить"><i data-lucide="trash-2"></i></button>
       </div>`;
     }).join("");
@@ -1622,7 +1626,7 @@ const App = (() => {
     const endVal = shift?.end_time?.slice(0,5) || pvz?.default_end_time?.slice(0,5) || "21:00";
     const isShort = !!shift?.duration_minutes;
     const hoursVal = isShort ? shift.duration_minutes / 60 : 2;
-    const autoAmount = Math.round(shiftAmount({ start_time: startVal, end_time: endVal, custom_amount: null, shift_date: dStr, duration_minutes: isShort ? shift.duration_minutes : null }, pvz));
+    const autoAmount = Math.round(shiftAmount({ start_time: startVal, end_time: endVal, custom_amount: null, shift_date: dStr, duration_minutes: isShort ? shift.duration_minutes : null, no_time: !!shift?.no_time }, pvz));
     const hasCustom = shift?.custom_amount != null;
     const currentAmount = hasCustom ? Math.round(shift.custom_amount) : autoAmount;
 
@@ -1895,7 +1899,7 @@ const App = (() => {
   function ringText(s) {
     const st = ShiftClock.state(s);
     const time = shiftTimeLabel(s);
-    if (st.phase === "short") return { st, top: "смена", big: fmtDuration(s.duration_minutes), bottom: "без точного времени" };
+    if (st.phase === "short") return { st, top: "смена", big: s.duration_minutes ? fmtDuration(s.duration_minutes) : Pay.nameMark(s), bottom: "без точного времени" };
     if (st.phase === "far") {
       const n = ShiftClock.daysUntil(s.shift_date);
       return { st, top: "через", big: `${n} ${plural(n, "день", "дня", "дней")}`, bottom: time };
@@ -1945,10 +1949,10 @@ const App = (() => {
     const pvz = state.pvz.find((p) => p.id === s.pvz_id);
     const market = pvz?.marketplace === "ozon" ? "ozon" : "wb";
     const r = ringText(s);
-    const isFull = !s.duration_minutes && pvz && s.start_time.slice(0, 5) === String(pvz.default_start_time || "09:00").slice(0, 5)
+    const isFull = !s.duration_minutes && !s.no_time && pvz && s.start_time.slice(0, 5) === String(pvz.default_start_time || "09:00").slice(0, 5)
       && s.end_time.slice(0, 5) === String(pvz.default_end_time || "21:00").slice(0, 5);
-    const hours = s.duration_minutes ? 0 : Math.round(hoursBetween(s.start_time, s.end_time) * 10) / 10;
-    const about = s.duration_minutes ? "короткая смена"
+    const hours = s.duration_minutes || s.no_time ? 0 : Math.round(hoursBetween(s.start_time, s.end_time) * 10) / 10;
+    const about = s.status === "tentative" ? "под вопросом, ждём ответа" : s.no_time ? "время не назначено" : s.duration_minutes ? "короткая смена"
       : `${String(hours).replace(".", ",")} ${Number.isInteger(hours) ? plural(hours, "час", "часа", "часов") : "часа"}${isFull ? " · полная смена" : ""}`;
     return `<section class="hero-slide ns-slide ns-${market}">
       <div class="ns-top"><span class="ns-chip">${market === "ozon" ? "Ozon" : "WB"}</span><span class="ns-chip">${dayLabel(s.shift_date)}</span></div>
@@ -2005,7 +2009,7 @@ const App = (() => {
     const minePending = myRequestsForMonth();
 
     const items = [
-      ...mineConfirmed.map((s) => ({ pending: false, id: s.id, date: s.shift_date, start: s.start_time, end: s.end_time, pvzId: s.pvz_id, short: s.duration_minutes })),
+      ...mineConfirmed.map((s) => ({ pending: false, shift: s, id: s.id, date: s.shift_date, start: s.start_time, end: s.end_time, pvzId: s.pvz_id, short: s.duration_minutes })),
       ...minePending.map((r) => ({
         pending: true, date: r.shifts.shift_date,
         start: r.requested_start_time || r.shifts.start_time,
@@ -2028,7 +2032,7 @@ const App = (() => {
       return `<div class="my-shift-card${go}" style="border-left-color:${pvzColor};">
         <div class="info">
           <div class="pzv-name"><i data-lucide="building-2"></i> ${escapeHtml(pvzName)}</div>
-          <div class="date-time">${dateLabel} • ${shiftTimeLabel({ start_time: it.start, end_time: it.end, duration_minutes: it.short })}</div>
+          <div class="date-time">${dateLabel} • ${shiftTimeLabel(it.shift || { start_time: it.start, end_time: it.end })}${it.shift?.plus ? " · +" : ""}</div>
           ${it.pending ? `<div class="status-badge pending"><i data-lucide="clock"></i> Заявка отправлена</div>` : ""}
         </div>
         ${go ? ico("calendar-days") : ""}
@@ -2148,7 +2152,7 @@ const App = (() => {
 
     openModal(`График: ${name} — ${MONTHS[state.month]} ${state.year}`, `
       ${rows || '<div class="center-msg">В этом месяце смен нет</div>'}
-      ${shifts.length ? `<div style="display:flex; justify-content:space-between; font-weight:700; font-size:14px; padding:10px 0 2px; color:var(--text); border-top:1px solid var(--border); margin-top:6px;"><span>${shifts.length} смен, итого</span><span>${fmtRub(total)}</span></div>` : ""}
+      ${shifts.length ? `<div style="display:flex; justify-content:space-between; font-weight:700; font-size:14px; padding:10px 0 2px; color:var(--text); border-top:1px solid var(--border); margin-top:6px;"><span>${shifts.filter(Pay.isWorked).length} смен, итого${Pay.plusLabel(shifts) ? " · " + Pay.plusLabel(shifts) : ""}</span><span>${fmtRub(total)}</span></div>` : ""}
     `, null);
   }
 
@@ -2417,10 +2421,11 @@ const App = (() => {
     const photo = tgPhotoOf(e);
     const frame = e.avatar_frame || DEFAULT_FRAME_COLOR;
     const shifts = state.shifts.filter((s) => s.employee_id === id);
-    const hours = Math.round(shifts.reduce((sum, s) => sum + hoursBetween(s.start_time, s.end_time), 0));
+    const worked = shifts.filter(Pay.isWorked);
+    const hours = Math.round(worked.reduce((sum, s) => sum + hoursBetween(s.start_time, s.end_time), 0));
     const sat = (value, label) => `<div class="sat"><div class="sat-body"><b>${value}</b><span>${label}</span></div></div>`;
     const orbit = boss ? "" : `<div class="orbit-ring"></div><div class="orbit-rotor">
-        ${sat(shifts.length, plural(shifts.length, "смена", "смены", "смен"))}
+        ${sat(worked.length, plural(worked.length, "смена", "смены", "смен"))}
         ${sat(hours, plural(hours, "час", "часа", "часов"))}
         <div class="sat"><button type="button" class="sat-body sat-money" id="ecNextBtn" onclick="App.showCardNext()" disabled><b id="ecNext">…</b><span>след. смена</span></button></div>
       </div>`;
@@ -2665,10 +2670,11 @@ const App = (() => {
     if (state.demo) return;
 
     const myShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, state.payPeriod));
-    document.getElementById("statShifts").textContent = myShifts.length;
-    const totalHours = myShifts.reduce((sum, s) => sum + hoursBetween(s.start_time, s.end_time), 0);
+    const myWorked = myShifts.filter(Pay.isWorked);
+    document.getElementById("statShifts").textContent = myWorked.length;
+    const totalHours = myWorked.reduce((sum, s) => sum + hoursBetween(s.start_time, s.end_time), 0);
     document.getElementById("statHours").textContent = Math.round(totalHours);
-    document.getElementById("statShiftsLabel").textContent = plural(myShifts.length, "смена", "смены", "смен");
+    document.getElementById("statShiftsLabel").textContent = plural(myWorked.length, "смена", "смены", "смен");
     document.getElementById("statHoursLabel").textContent = plural(Math.round(totalHours), "час", "часа", "часов");
 
     const incomeContainer = document.getElementById("incomeContainer");
@@ -2714,6 +2720,8 @@ const App = (() => {
           <div class="right">${myAcc > 0 ? "+" : "−"}${fmtRub(Math.abs(myAcc))}</div>
         </div>`);
     }
+    const pluses = Pay.plusLabel(myShifts);
+    if (pluses) confirmedRows.push(`<div class="profile-income-item"><div class="left"><div class="title"><i data-lucide="plus"></i> Плюсики</div><div class="desc">${pluses}</div></div></div>`);
     const rows = pendingRows.concat(confirmedRows);
 
     incomeContainer.innerHTML = periodToggleHtml() + (rows.join("") || `<div class="center-msg">Пока нет данных за выбранный период</div>`);
@@ -2932,7 +2940,9 @@ const App = (() => {
       if (bonusSum) parts.push(`бонуса +${fmtRub(bonusSum)}`);
       if (fineSum) parts.push(`штрафа −${fmtRub(fineSum)}`);
       const withNote = parts.length ? `<div class="details" style="color:var(--accent);">с учётом ${parts.join(", ")}</div>` : "";
-      totalShiftsAll += empShifts.length;
+      const workedN = empShifts.filter(Pay.isWorked).length;
+      const pluses = Pay.plusLabel(empShifts);
+      totalShiftsAll += workedN;
 
       const empPvzIds = new Set(empShifts.map((s) => s.pvz_id));
       const markets = new Set([...empPvzIds].map((id) => state.pvz.find((p) => p.id === id)?.marketplace).filter(Boolean));
@@ -2940,7 +2950,8 @@ const App = (() => {
       return `<div class="finance-employee">
         <div class="left">
           <div class="name">${escapeHtml(fullName(e))}</div>
-          <div class="details">${empShifts.length} смен • ${fmtRub(base)} по тарифам ПВЗ</div>
+          <div class="details">${workedN} смен • ${fmtRub(base)} по тарифам ПВЗ</div>
+          ${pluses ? `<div class="details">${pluses}</div>` : ""}
           ${withNote}
           ${bonuses.map((b) => `<div class="bonus-list"><span>Бонус: +${b.amount}₽ ${b.reason ? "(" + escapeHtml(b.reason) + ")" : ""}</span><button class="bf-del" title="Удалить" onclick="App.deleteBonusFine('${b.id}')"><i data-lucide="x"></i></button></div>`).join("")}
           ${fines.map((b) => `<div class="fine-list"><span>Штраф: -${b.amount}₽ ${b.reason ? "(" + escapeHtml(b.reason) + ")" : ""}</span><button class="bf-del" title="Удалить" onclick="App.deleteBonusFine('${b.id}')"><i data-lucide="x"></i></button></div>`).join("")}
@@ -3783,11 +3794,11 @@ const App = (() => {
     }
     if (p.bonuses.length) {
       h += sec("", `Помечено «+» (бонус): ${p.bonuses.length}`, lines(p.bonuses, 6, (b) =>
-        `${dm(b.date)} ${escapeHtml(b.pvz)}: ${escapeHtml(b.name)}`) + `<div class="imp-hint">Смену загружу как обычную, бонус начислите вручную в «Управление → Бонус».</div>`);
+        `${dm(b.date)} ${escapeHtml(b.pvz)}: ${escapeHtml(b.name)}`) + `<div class="imp-hint">Без времени — в календаре «Имя+», как полная смена не считается. Плюсики видны в зарплате с датами.</div>`);
     }
     if (p.tentatives.length) {
       h += sec("", `Под вопросом («?»): ${p.tentatives.length}`, lines(p.tentatives, 8, (b) =>
-        `${dm(b.date)} ${escapeHtml(b.pvz)}: ${escapeHtml(b.name)}, ${b.start}–${b.end}`) + `<div class="imp-hint">Эти смены останутся свободными, никого не назначаю. Когда уберёте «?» в таблице, смена достанется человеку.</div>`);
+        `${dm(b.date)} ${escapeHtml(b.pvz)}: ${escapeHtml(b.name)}, ${b.start}–${b.end}`) + `<div class="imp-hint">В календаре будет «Имя?», в зарплату не идёт, человеку придёт вопрос. Когда уберёте «?» в таблице, смена станет обычной.</div>`);
     }
     if (p.trainings.length) {
       h += sec("", `Обучение: ${p.trainings.length}`, lines(p.trainings, 6, (b) =>
@@ -3861,7 +3872,7 @@ const App = (() => {
   }
 
   function buildPayroll() {
-    let csv = csvRow(["Сотрудник", "Смены", "Сумма по тарифам", "Бонусы", "Штрафы", "Итого"]);
+    let csv = csvRow(["Сотрудник", "Смены", "Сумма по тарифам", "Бонусы", "Штрафы", "Итого", "Плюсики"]);
     state.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e)).forEach((e) => {
       const empShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, state.payPeriod));
       const base = empShifts.reduce((sum, s) => sum + shiftAmount(s, state.pvz.find((p) => p.id === s.pvz_id)), 0);
@@ -3871,7 +3882,7 @@ const App = (() => {
       const alSum = allowancesFor(e.id, state.payPeriod).reduce((s, a) => s + a.amount, 0);
       const accSum = acceptanceFor(e.id, state.payPeriod);
       const total = base + bonusSum + alSum + accSum - fineSum;
-      csv += csvRow([fullName(e), empShifts.length, moneyVal(base), moneyVal(bonusSum + alSum + accSum), fineSum, moneyVal(total)]);
+      csv += csvRow([fullName(e), empShifts.filter(Pay.isWorked).length, moneyVal(base), moneyVal(bonusSum + alSum + accSum), fineSum, moneyVal(total), Pay.plusLabel(empShifts)]);
     });
     return { csv, name: `payroll_${state.year}_${state.month + 1}${periodSuffix()}.csv` };
   }

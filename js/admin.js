@@ -121,6 +121,7 @@ const Admin = (() => {
 
   // подпись времени: полная смена — пусто, иначе «с 17», «до 19», «с 9 до 17», «2ч»
   function timeLabel(s, p) {
+    if (s.no_time) return "";
     if (s.duration_minutes) {
       const h = s.duration_minutes / 60;
       return `${Number.isInteger(h) ? h : h.toFixed(1)}ч`;
@@ -228,7 +229,7 @@ const Admin = (() => {
           if (!s.employee_id) return s.status === "pending" ? '<span class="ch pend">? есть отклики</span>' : '<span class="ch q">? свободна</span>';
           const lb = timeLabel(s, p);
           const bad = todayClash.has(s.id);
-          return `<span class="ch${bad ? " clash" : ""}" style="background:${tint(p.color, 42)}">${bad ? "⚠ " : ""}${esc(s.employees?.full_name || "?")}${lb ? ` <i>${lb}</i>` : ""}</span>`;
+          return `<span class="ch${bad ? " clash" : ""}" style="background:${tint(p.color, 42)}">${bad ? "⚠ " : ""}${esc((s.employees?.full_name || "?") + Pay.nameMark(s))}${lb ? ` <i>${lb}</i>` : ""}</span>`;
         }).join("");
         return `<button class="trow ${p.id === S.pvzId ? "on" : ""}" data-tp="${p.id}" style="border-left-color:${p.color};${p.id === S.pvzId ? `background:${tint(p.color, 14)}` : ""}" data-tip="Открыть график этого ПВЗ">
           <span class="mtag ${p.marketplace === "wb" ? "wb" : "ozon"}">${p.marketplace === "wb" ? "WB" : "Ozon"}</span>
@@ -410,7 +411,7 @@ const Admin = (() => {
         if (!s.employee_id) return s.status === "pending" ? '<div class="ch pend">? есть отклики</div>' : '<div class="ch q">? свободна</div>';
         const lb = timeLabel(s, p);
         const bad = clash.has(s.id);
-        return `<div class="ch${bad ? " clash" : ""}" style="background:${tint(c, 42)}"${bad ? ' data-tip="Этот человек в это время ещё на другом ПВЗ"' : ""}>${bad ? "⚠ " : ""}${esc(s.employees?.full_name || "?")}${lb ? ` <i>${lb}</i>` : ""}</div>`;
+        return `<div class="ch${bad ? " clash" : ""}" style="background:${tint(c, 42)}"${bad ? ' data-tip="Этот человек в это время ещё на другом ПВЗ"' : ""}>${bad ? "⚠ " : ""}${esc((s.employees?.full_name || "?") + Pay.nameMark(s))}${lb ? ` <i>${lb}</i>` : ""}</div>`;
       }).join("") : "";
       const today = inM && isCurrentMonth() && d === now.getDate();
       cells += `<div class="c ${inM ? "" : "dim"} ${today ? "today" : ""}" ${inM ? `data-d="${d}"` : ""} style="background:${inM ? "rgba(255,255,255,.72)" : tint(c, 14)};${inM && d === S.sel ? `outline:2px solid ${c};outline-offset:-2px` : ""}"><span class="n">${num}</span>${chips}</div>`;
@@ -419,7 +420,8 @@ const Admin = (() => {
     const sel = Math.min(S.sel, n);
     const rows = dayShifts(p.id, sel).map((s) => {
       const lb = timeLabel(s, p);
-      const who = s.employee_id ? `${esc(s.employees?.full_name || "?")} · ${lb || "вся смена"}` : "Свободная смена";
+      const answer = s.status !== "tentative" ? "" : s.confirm_answer === "yes" ? " · ответ: выйдет" : s.confirm_answer === "no" ? " · ответ: не сможет" : " · ответа нет";
+      const who = s.employee_id ? `${esc((s.employees?.full_name || "?") + Pay.nameMark(s))} · ${lb || (s.no_time ? "без времени" : "вся смена")}${answer}` : "Свободная смена";
       return `<div class="row"><span>${who}</span><span style="display:flex;gap:4px"><button class="sm" data-act="shift-edit:${s.id}" data-tip="Изменить смену" style="padding:3px 9px">✎</button><button class="sm" data-x="${s.id}" data-tip="Убрать смену" style="padding:3px 9px">✕</button></span></div>`;
     }).join("");
     const dow = WD[new Date(S.year, S.month, sel).getDay()];
@@ -452,7 +454,7 @@ const Admin = (() => {
       emp = findEmployee(r.name);
       if (!emp) { toast(`🚫 Нет сотрудника «${r.name}». Он должен быть в списке «Сотрудники»`); return false; }
       const k = ymd(S.year, S.month, day);
-      const clash = S.shifts.find((s) => s.pvz_id === p.id && s.shift_date === k && s.employee_id === emp.id && !s.duration_minutes && !r.dur && toMin(s.start_time) < toMin(r.end) && toMin(s.end_time) > toMin(r.start));
+      const clash = S.shifts.find((s) => s.pvz_id === p.id && s.shift_date === k && s.employee_id === emp.id && !s.duration_minutes && !s.no_time && s.status !== "tentative" && !r.dur && toMin(s.start_time) < toMin(r.end) && toMin(s.end_time) > toMin(r.start));
       if (clash && !(await ask({ icon: "alert", danger: false, okText: "Добавить", title: "Смены пересекаются", text: `${emp.full_name} уже стоит на этот день с пересекающимся временем. Добавить ещё одну смену?` }))) return false;
     }
     S.busy = true;

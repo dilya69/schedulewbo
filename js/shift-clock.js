@@ -12,7 +12,7 @@ const ShiftClock = (() => {
 
   // Начало и конец смены. У короткой смены «на N часов» точного времени нет — считаем, что она «весь свой день».
   function bounds(s) {
-    return s.duration_minutes
+    return s.duration_minutes || s.no_time
       ? { start: msk(s.shift_date, "00:00"), end: msk(s.shift_date, "23:59") }
       : { start: msk(s.shift_date, s.start_time), end: msk(s.shift_date, s.end_time) };
   }
@@ -24,7 +24,7 @@ const ShiftClock = (() => {
   function state(s, now = Date.now()) {
     const { start, end } = bounds(s);
     if (end <= now) return { phase: "over", left: 0, progress: 1 };
-    if (s.duration_minutes) return { phase: "short", left: 0, progress: 0 };
+    if (s.duration_minutes || s.no_time) return { phase: "short", left: 0, progress: 0 };
     if (now >= start) return { phase: "going", left: end - now, progress: (now - start) / (end - start) };
     const left = start - now;
     return left >= DAY ? { phase: "far", left, progress: 0 } : { phase: "soon", left, progress: 1 - left / DAY };

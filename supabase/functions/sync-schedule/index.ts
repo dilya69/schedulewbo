@@ -233,7 +233,7 @@ function describeUnknownName(u: any): string {
   return `${u.name}${u.ambiguous ? " (подходит нескольким сотрудникам)" : ""}${where ? " — " + where : ` (${u.count})`}`;
 }
 
-// «Ярославский 1: 5 (Катя), 9 (Яна)» — смены под вопросом, пока никому не назначены
+// «Ярославский 1: 5 (Катя), 9 (Яна)» — смены под вопросом, ждём отмашки
 function describeTentatives(list: any[]): string[] {
   const byPvz = new Map<string, { day: number; name: string }[]>();
   for (const t of list) {
@@ -371,7 +371,7 @@ async function syncOne(link: Link, usedMonths: Set<number>): Promise<Res> {
     }
     let summary = `${parsed.monthName} ${year}: создано ${plan.inserts.length}, обновлено ${plan.updates.length}, удалено ${plan.deletes.length}.`;
     if (plan.tentatives.length) {
-      summary += `\nПока никому не назначено, под вопросом (ПВЗ: числа и имя из таблицы), всего ${plan.tentatives.length}:\n` +
+      summary += `\nПод вопросом, ждём отмашки (ПВЗ: числа и имя из таблицы), всего ${plan.tentatives.length}:\n` +
         bullets(describeTentatives(plan.tentatives));
     }
 

@@ -207,9 +207,9 @@
     const rows = list.map((s) => {
       const p = S.pvz.find((x) => x.id === s.pvz_id), sum = shiftAmount(s, p);
       total += sum;
-      const t = s.duration_minutes ? `${s.duration_minutes / 60} ч` : `${s.start_time.slice(0, 5)}–${s.end_time.slice(0, 5)}`;
+      const t = (s.duration_minutes ? `${s.duration_minutes / 60} ч` : s.no_time ? "без времени" : `${s.start_time.slice(0, 5)}–${s.end_time.slice(0, 5)}`) + (s.status === "tentative" ? ", под вопросом" : "") + (s.plus ? " +" : "");
       return `<div class="dr"><span><i class="dot" style="background:${p?.color || "#999"}"></i>${s.shift_date.slice(8, 10)}.${s.shift_date.slice(5, 7)} · ${esc(p?.name || "ПВЗ")} · ${t}</span><b>${rub(sum)}</b></div>`;
     }).join("");
-    A.modal(`${fullName(e)} · ${A.MONTHS[S.month]} ${S.year}`, rows ? `${rows}<div class="dr" style="border-top:2px solid var(--line);margin-top:6px;padding-top:10px"><b>${list.length} смен, итого</b><b>${rub(total)}</b></div>` : '<div class="mut">В этом месяце смен нет</div>', null);
+    A.modal(`${fullName(e)} · ${A.MONTHS[S.month]} ${S.year}`, rows ? `${rows}<div class="dr" style="border-top:2px solid var(--line);margin-top:6px;padding-top:10px"><b>${list.filter(Pay.isWorked).length} смен, итого${Pay.plusLabel(list) ? " · " + Pay.plusLabel(list) : ""}</b><b>${rub(total)}</b></div>` : '<div class="mut">В этом месяце смен нет</div>', null);
   });
 })();

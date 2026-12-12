@@ -62,7 +62,8 @@ const SheetImport = (() => {
     if (tentative) s = s.replace(/\s+[сc]\s+(?=до\s*\d)/i, " "); // «Катя с? до 15» -> «Катя до 15»
 
     let bonus = false, training = false;
-    if (/\++$/.test(s)) { bonus = true; s = s.replace(/\++$/, "").trim(); }
+    // «+» может стоять где угодно после имени: «Катя+», «Катя + с 17», «Катя с 17+»
+    if (/\+/.test(s)) { bonus = true; s = clean(s.replace(/\++/g, " ")); }
     // «Матвей обуч» / «Матвей обуч.» — стажировка: оплата обычная, но админу показываем отдельно
     if (/\s+обуч\.?$/i.test(s)) { training = true; s = s.replace(/\s+обуч\.?$/i, "").trim(); }
 
@@ -273,7 +274,7 @@ const SheetImport = (() => {
       start_time: hhmm(s.start_time), end_time: hhmm(s.end_time),
       employee_id: s.employee_id || null, status: s.status,
       custom_amount: s.custom_amount ?? null, source: s.source ?? null,
-      duration_minutes: s.duration_minutes ?? null, ...patch,
+      duration_minutes: s.duration_minutes ?? null, plus: !!s.plus, no_time: !!s.no_time, ...patch,
     });
     const isFreeSlot = (s) => s.status === "free" && !s.employee_id;
 
@@ -306,12 +307,6 @@ const SheetImport = (() => {
             plan.cellErrors.push({ block: blk.title, cell: en.cell, raw: en.raw, error: `время ${start}–${end}: начало не раньше конца` });
             unsafe = true; continue;
           }
-          if (en.kind === "person" && en.tentative) {
-            // под сомнением: никого не назначаем (ни напоминаний, ни оплаты), смена остаётся свободной
-            plan.tentatives.push({ pvz: pvz.name, date, name: en.name, start, end, dur });
-            desired.push({ free: true, start, end, dur, cell: en.cell });
-            continue;
-          }
           if (en.kind === "free") { plan.freeEntries++; desired.push({ free: true, start, end, dur, cell: en.cell }); continue; }
 
           plan.peopleEntries++;
@@ -326,7 +321,11 @@ const SheetImport = (() => {
             plan.skippedEntries++; unsafe = true; continue;
           }
           if (desired.some((d) => d.empId === r.id)) plan.duplicatePeople.push({ block: blk.title, date, name: en.name, cell: en.cell });
-          desired.push({ empId: r.id, start, end, dur, cell: en.cell });
+          // «Имя?» — ждём отмашки; «Имя+» без времени — человек добавлен, но это не полная смена
+          const status = en.tentative ? "tentative" : "confirmed";
+          const noTime = !!en.bonus && !en.from && !en.to && !dur;
+          desired.push({ empId: r.id, start, end, dur, cell: en.cell, status, plus: !!en.bonus, noTime });
+          if (en.tentative) plan.tentatives.push({ pvz: pvz.name, date, name: en.name, start, end, dur });
           if (en.bonus) plan.bonuses.push({ pvz: pvz.name, date, name: en.name });
           if (en.training) plan.trainings.push({ pvz: pvz.name, date, name: en.name });
         }
@@ -341,21 +340,22 @@ const SheetImport = (() => {
         // 1) точные совпадения
         const rest = [];
         for (const d of desired) {
-          const hit = existing.find((s) => !used.has(s.id) && (d.free ? isFreeSlot(s) : s.employee_id === d.empId && s.status === "confirmed") && sameTime(s, d));
+          const hit = existing.find((s) => !used.has(s.id) && (d.free ? isFreeSlot(s) : s.employee_id === d.empId && s.status === d.status && !!s.plus === d.plus && !!s.no_time === d.noTime) && sameTime(s, d));
           if (hit) {
             used.add(hit.id);
             if (hit.source !== "sheet") { plan.updates.push(rowFrom(hit, { source: "sheet" })); touched.add(hit.id); plan.stats.adopt++; }
             else plan.stats.keep++;
           } else rest.push(d);
         }
-        // 2) остальное — занимаем свободные слоты (сначала подходящие по времени), иначе создаём
+        // 2) у того же человека из таблицы поменялось время или знак — правим его смену; иначе занимаем свободные слоты (сначала подходящие по времени), иначе создаём
         rest.sort((a, b) => (a.free ? 1 : 0) - (b.free ? 1 : 0));
         for (const d of rest) {
           const slots = existing.filter((s) => !used.has(s.id) && isFreeSlot(s));
-          const slot = slots.find((s) => sameTime(s, d)) || slots[0];
+          const own = d.free ? null : existing.find((s) => !used.has(s.id) && s.source === "sheet" && s.employee_id === d.empId && (s.status === "confirmed" || s.status === "tentative"));
+          const slot = own || slots.find((s) => sameTime(s, d)) || slots[0];
           const patch = d.free
-            ? { start_time: d.start, end_time: d.end, duration_minutes: d.dur || null, employee_id: null, status: "free", source: "sheet" }
-            : { start_time: d.start, end_time: d.end, duration_minutes: d.dur || null, employee_id: d.empId, status: "confirmed", source: "sheet" };
+            ? { start_time: d.start, end_time: d.end, duration_minutes: d.dur || null, employee_id: null, status: "free", source: "sheet", plus: false, no_time: false }
+            : { start_time: d.start, end_time: d.end, duration_minutes: d.dur || null, employee_id: d.empId, status: d.status, source: "sheet", plus: d.plus, no_time: d.noTime };
           if (slot) {
             used.add(slot.id);
             plan.updates.push(rowFrom(slot, patch)); touched.add(slot.id);
@@ -363,7 +363,8 @@ const SheetImport = (() => {
           } else {
             plan.inserts.push({
               pvz_id: pvz.id, shift_date: date, start_time: d.start, end_time: d.end,
-              employee_id: d.free ? null : d.empId, status: d.free ? "free" : "confirmed",
+              employee_id: d.free ? null : d.empId, status: d.free ? "free" : d.status,
+              plus: !!d.plus, no_time: !!d.noTime,
               custom_amount: null, source: "sheet", duration_minutes: d.dur || null,
             });
             plan.stats.inserted++;
@@ -397,9 +398,9 @@ const SheetImport = (() => {
       if (delSet.has(s.id)) continue;
       const u = updMap.get(s.id);
       const r = u || s;
-      if (r.employee_id && !r.duration_minutes) finalRows.push({ empId: r.employee_id, date: r.shift_date, start: hhmm(r.start_time), end: hhmm(r.end_time), pvzId: r.pvz_id, touched: !!u });
+      if (r.employee_id && !r.duration_minutes && !r.no_time && r.status !== "tentative") finalRows.push({ empId: r.employee_id, date: r.shift_date, start: hhmm(r.start_time), end: hhmm(r.end_time), pvzId: r.pvz_id, touched: !!u });
     }
-    for (const i of plan.inserts) if (i.employee_id) finalRows.push({ empId: i.employee_id, date: i.shift_date, start: i.start_time, end: i.end_time, pvzId: i.pvz_id, touched: true });
+    for (const i of plan.inserts) if (i.employee_id && !i.no_time && i.status !== "tentative") finalRows.push({ empId: i.employee_id, date: i.shift_date, start: i.start_time, end: i.end_time, pvzId: i.pvz_id, touched: true });
     const byEmpDate = new Map();
     for (const f of finalRows) {
       const k = `${f.empId}|${f.date}`;

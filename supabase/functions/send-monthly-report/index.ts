@@ -94,8 +94,9 @@ function fixedAmount(shift: any, pvz: any, s0: number, e0: number, rules: any[] 
 }
 
 function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>, rulesByPvz: Map<string, any[]> | null): number {
+  if (shift.status === "tentative") return 0;
   if (shift.custom_amount !== null && shift.custom_amount !== undefined) return Number(shift.custom_amount);
-  if (!pvz) return 0;
+  if (!pvz || shift.no_time) return 0;
 
   const trainee = isTraineeOn(shift, firstShiftByEmp);
   const s0 = toMin(shift.start_time);
@@ -191,8 +192,17 @@ Deno.serve(async (req) => {
     (shifts ?? []).sort((a: any, b: any) => a.shift_date.localeCompare(b.shift_date)).forEach((s: any) => {
       const pvz = pvzById.get(s.pvz_id);
       const amount = s.employee_id ? Math.round(shiftAmount(s, pvz, firstShiftByEmp, rulesByPvz)) : "";
-      csv += csvRow([s.shift_date, pvz?.name ?? "", s.employees?.full_name ?? "", String(s.start_time).slice(0,5), String(s.end_time).slice(0,5), s.status, amount]);
+      const name = (s.employees?.full_name ?? "") + (s.plus ? "+" : "") + (s.status === "tentative" ? "?" : "");
+      csv += csvRow([s.shift_date, pvz?.name ?? "", name, s.no_time ? "" : String(s.start_time).slice(0,5), s.no_time ? "" : String(s.end_time).slice(0,5), s.status, amount]);
     });
+    const pluses = new Map<string, string[]>();
+    (shifts ?? []).filter((s: any) => s.plus && s.status !== "tentative" && s.employee_id).forEach((s: any) => {
+      const n = s.employees?.full_name ?? "—";
+      pluses.set(n, [...(pluses.get(n) ?? []), `${s.shift_date.slice(8, 10)}.${s.shift_date.slice(5, 7)}`]);
+    });
+    csv += "\r\n" + csvRow(["Плюсики"]);
+    csv += csvRow(["Сотрудник", "Сколько", "Даты"]);
+    pluses.forEach((dates, n) => { csv += csvRow([n, dates.length, dates.join(", ")]); });
     csv += "\r\n" + csvRow(["Бонусы/Штрафы"]);
     csv += csvRow(["Сотрудник", "Тип", "Сумма", "Причина"]);
     (bf ?? []).forEach((b: any) => {

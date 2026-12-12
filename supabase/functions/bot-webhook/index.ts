@@ -274,10 +274,14 @@ function nameLink(e: any): string {
   return name;
 }
 
+// «Имя+» без времени и «Имя?» (ждём отмашки)
+const nameMark = (s: any) => (s.plus ? "+" : "") + (s.status === "tentative" ? "?" : "");
+const shiftTime = (s: any) => (s.no_time ? "без времени" : `${hhmm(s.start_time)}–${hhmm(s.end_time)}`);
+
 function shiftLine(s: any, names: Map<string, string>): string {
   // names хранит уже готовый HTML (имя со ссылкой), повторно экранировать нельзя
   const who = s.employee_id ? (names.get(s.employee_id) ?? "—") : "<i>свободна</i>";
-  return `• ${hhmm(s.start_time)}–${hhmm(s.end_time)} — ${who}`;
+  return `• ${shiftTime(s)} — ${who}${nameMark(s)}`;
 }
 
 async function buildSchedule(period: string, pvzId: string, plain = false, onlyIds?: string[]): Promise<string[]> {
@@ -297,7 +301,7 @@ async function buildSchedule(period: string, pvzId: string, plain = false, onlyI
     : pvzId === "a" ? pvzList : pvzList.filter((p: any) => p.id === pvzId);
 
   let q =
-    `shifts?select=shift_date,start_time,end_time,status,pvz_id,employee_id` +
+    `shifts?select=shift_date,start_time,end_time,status,pvz_id,employee_id,plus,no_time` +
     `&shift_date=gte.${from}&shift_date=lte.${to}&order=shift_date.asc,start_time.asc`;
   if (onlyIds) q += `&pvz_id=in.(${onlyIds.join(",")})`;
   else if (pvzId !== "a") q += `&pvz_id=eq.${pvzId}`;
@@ -337,13 +341,36 @@ const mpDot = (p: any) => {
   return m === "ozon" ? "🔵" : m === "wb" ? "🟣" : "⚪";
 };
 
+// Ответ на вопрос о смене «?»: «tc:y:<id>» / «tc:n:<id>». Саму смену не меняем: источник правды — таблица,
+// поэтому ответ сохраняем и отправляем админам, чтобы они поправили файл.
+async function handleShiftConfirm(data: string, emp: any, chatId: number, messageId: number) {
+  const [, a, id] = data.split(":");
+  const answer = a === "y" ? "yes" : "no";
+  const rows = await dbReq("PATCH", `shifts?id=eq.${id}&employee_id=eq.${emp.id}&status=eq.tentative`, {
+    confirm_answer: answer, confirm_answered_at: new Date().toISOString(),
+  });
+  if (!rows?.length) {
+    await edit(chatId, messageId, "Эта смена уже изменилась — загляните в график.");
+    return;
+  }
+  const s = rows[0];
+  const pvz = (await loadPvz(false)).find((p: any) => p.id === s.pvz_id);
+  const when = `${fmtDay(s.shift_date)}, ${esc(pvz?.name ?? "ПВЗ")}${s.no_time ? "" : `, ${shiftTime(s)}`}`;
+  const yes = answer === "yes";
+  await edit(chatId, messageId, `${yes ? "✅ Записано: вы выйдете" : "✖ Записано: не сможете"}\n${when}\n\nАдмины получили ответ.`);
+  const admins = await db("employees?select=tg_id&is_admin=eq.true&is_active=eq.true&tg_id=gt.0");
+  for (const adm of admins) {
+    await sendMessage(adm.tg_id, `${yes ? "✅" : "❌"} <b>${esc(emp.full_name)}</b> ${yes ? "выйдет" : "не сможет выйти"}\n${when}\n\nПоправьте в таблице: ${yes ? "уберите «?»" : "уберите или замените имя"}.`);
+  }
+}
+
 async function buildMy(empId: string, offset: number) {
   const mon = addDays(mondayOf(todayYmd()), offset * 7);
   const sun = addDays(mon, 6);
 
   const [shifts, pvzList] = await Promise.all([
     db(
-      `shifts?select=shift_date,start_time,end_time,status,pvz_id&employee_id=eq.${empId}` +
+      `shifts?select=shift_date,start_time,end_time,status,pvz_id,plus,no_time&employee_id=eq.${empId}` +
         `&shift_date=gte.${mon}&shift_date=lte.${sun}&order=shift_date.asc,start_time.asc`,
     ),
     loadPvz(false),
@@ -355,7 +382,7 @@ async function buildMy(empId: string, offset: number) {
   text += visible.length
     ? visible
       .map((s: any) =>
-        `<b>${fmtDay(s.shift_date)}</b> — ${esc(pvzNames.get(s.pvz_id) ?? "ПВЗ")}, ${hhmm(s.start_time)}–${hhmm(s.end_time)}`
+        `<b>${fmtDay(s.shift_date)}</b> — ${esc(pvzNames.get(s.pvz_id) ?? "ПВЗ")}, ${shiftTime(s)}${nameMark(s) ? " " + nameMark(s) : ""}`
       )
       .join("\n")
     : "<i>Смен на этой неделе нет.</i>";
@@ -536,6 +563,10 @@ async function handleCallback(cb: any) {
   await touchSeen(cb.from?.id);
 
   try {
+    if (data.startsWith("tc:")) {
+      await handleShiftConfirm(data, emp, chatId, messageId);
+      return;
+    }
     if (data.startsWith("bc:")) {
       try {
         await handleBroadcastCallback(cb, emp, chatId, messageId);

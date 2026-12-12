@@ -67,6 +67,7 @@ function planMessages(now, shifts, settingsRows, people) {
     if (!emp || !(Number(emp.tg_id) > 0) || emp.is_active === false) continue;
     const st = settingsBy.get(shift.employee_id);
 
+    if (shift.status === "tentative" || shift.no_time) continue; // под вопросом — свои уведомления; без времени напоминать «за N минут» не о чем
     if (shift.duration_minutes) continue; // у короткой смены нет точного начала — напоминание «за N минут» не имеет смысла, остаётся утренняя сводка
     const remind = st?.remind_minutes ?? 120;
     const repeat = st?.repeat_minutes ?? 0;
@@ -96,7 +97,7 @@ function planMessages(now, shifts, settingsRows, people) {
   // 2) ежедневное напоминание со списком смен на сегодня (только у тех, кто сохранял настройки)
   const todayByEmp = new Map();
   for (const s of shifts) {
-    if (s.shift_date !== today || !s.employee_id) continue;
+    if (s.shift_date !== today || !s.employee_id || s.status === "tentative") continue;
     if (!todayByEmp.has(s.employee_id)) todayByEmp.set(s.employee_id, []);
     todayByEmp.get(s.employee_id).push(s);
   }
@@ -108,7 +109,7 @@ function planMessages(now, shifts, settingsRows, people) {
     if (!inWindow(nowMin - toMin(st.daily_time))) continue;
 
     list.sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
-    const lines = list.map((s) => `🏢 ${esc(s.pvz?.name ?? "ПВЗ")}: ${timeLabel(s)}`);
+    const lines = list.map((s) => `🏢 ${esc(s.pvz?.name ?? "ПВЗ")}: ${s.no_time ? "время не назначено" : timeLabel(s)}`);
     out.push({
       chatId: Number(emp.tg_id),
       kind: "daily",
@@ -138,6 +139,49 @@ function planMessages(now, shifts, settingsRows, people) {
   }
   return out;
 }
+// ---------- смены под вопросом («Имя?») ----------
+// Этапы: 1 — появилась в графике, 2 — за сутки, 3 — за 12 часов, 4 — за час. Пока админ не убрал «?»
+// и сотрудник не ответил. Ночью не пишем: то, что выпало на 22:00–08:00, уходит накануне в 21:00.
+const QUIET_FROM = 22 * 60, QUIET_TO = 8 * 60, EVENING = 21 * 60;
+const isQuiet = (min) => min >= QUIET_FROM || min < QUIET_TO;
+
+function outOfNight(ms) {
+  const { ymd, minutes } = mskNow(new Date(ms));
+  if (!isQuiet(minutes)) return ms;
+  const evening = new Date(`${ymd}T00:00:00${TZ_OFFSET}`).getTime() + EVENING * 60000;
+  return minutes < QUIET_TO ? evening - 24 * 3600 * 1000 : evening;
+}
+
+function planConfirms(now, shifts) {
+  if (isQuiet(mskNow(now).minutes)) return [];
+  const out = [];
+  const t = now.getTime();
+  for (const s of shifts) {
+    const emp = s.employees;
+    if (s.status !== "tentative" || s.confirm_answer) continue;
+    if (!emp || !(Number(emp.tg_id) > 0) || emp.is_active === false) continue;
+    const start = new Date(`${s.shift_date}T${s.start_time}${TZ_OFFSET}`).getTime();
+    if (start <= t) continue;
+    const h = 3600 * 1000;
+    const times = [0, outOfNight(start - 24 * h), outOfNight(start - 12 * h), start - h];
+    let stage = 0;
+    times.forEach((at, i) => { if (at <= t) stage = i + 1; });
+    if (stage <= (s.confirm_stage ?? 0)) continue;
+
+    // «Тася с 17?» — спрашиваем про время, «Тася?» — просто про выход
+    const open = hhmm(s.pvz?.default_start_time), close = hhmm(s.pvz?.default_end_time);
+    const exact = s.duration_minutes || hhmm(s.start_time) !== open || hhmm(s.end_time) !== close;
+    const title = ["❓ Вас поставили в график под вопросом", "❓ Смена через сутки всё ещё под вопросом",
+      "❓ Смена всё ещё под вопросом", "❗ Смена скоро, а ответа нет"][stage - 1];
+    out.push({
+      shiftId: s.id,
+      stage,
+      chatId: Number(emp.tg_id),
+      text: `${title}\n\n🏢 ${esc(s.pvz?.name ?? "ПВЗ")}\n📅 ${fmtDate(s.shift_date)}${exact ? `, ${timeLabel(s)}` : ""}\n\n${exact ? "Выйдете в это время?" : "Выйдете на смену?"}`,
+    });
+  }
+  return out;
+}
 // </logic>
 
 const BOT_TOKEN = Deno.env.get("BOT_TOKEN");
@@ -147,12 +191,12 @@ const API = `https://api.telegram.org/bot${BOT_TOKEN}`;
 
 const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
 
-async function sendMessage(chatId, text) {
+async function sendMessage(chatId, text, reply_markup) {
   try {
     const r = await fetch(`${API}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML" }),
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", reply_markup }),
     });
     return r.ok;
   } catch (e) {
@@ -170,7 +214,7 @@ Deno.serve(async (req) => {
 
   const { data: shifts, error } = await supabase
     .from("shifts")
-    .select("id, shift_date, start_time, end_time, duration_minutes, employee_id, pvz:pvz_id(name), employees:employee_id(tg_id, full_name, is_active)")
+    .select("id, shift_date, start_time, end_time, duration_minutes, employee_id, status, no_time, confirm_stage, confirm_answer, pvz:pvz_id(name, default_start_time, default_end_time), employees:employee_id(tg_id, full_name, is_active)")
     .not("employee_id", "is", null)
     .gte("shift_date", today);
   if (error) {
@@ -196,5 +240,16 @@ Deno.serve(async (req) => {
     }
   }
 
-  return new Response(JSON.stringify({ sent, ...byKind }), { headers: { "Content-Type": "application/json" } });
+  let confirms = 0;
+  for (const m of planConfirms(now, shifts ?? [])) {
+    // сначала отмечаем этап: пересекающиеся запуски крона не пришлют дважды
+    const { data: claimed } = await supabase.from("shifts").update({ confirm_stage: m.stage })
+      .eq("id", m.shiftId).eq("status", "tentative").lt("confirm_stage", m.stage).select("id");
+    if (!claimed?.length) continue;
+    const kb = { inline_keyboard: [[{ text: "✅ Выйду", callback_data: `tc:y:${m.shiftId}` }, { text: "✖ Не смогу", callback_data: `tc:n:${m.shiftId}` }]] };
+    if (await sendMessage(m.chatId, m.text, kb)) confirms++;
+    else await supabase.from("shifts").update({ confirm_stage: m.stage - 1 }).eq("id", m.shiftId); // не дошло — повторим
+  }
+
+  return new Response(JSON.stringify({ confirms, sent, ...byKind }), { headers: { "Content-Type": "application/json" } });
 });

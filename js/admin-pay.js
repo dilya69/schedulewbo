@@ -72,7 +72,7 @@
     const pv = (id) => S.pvz.find((p) => p.id === id);
     const shifts = r.shifts.map((s) => {
       const p = pv(s.pvz_id);
-      const t = s.duration_minutes ? `${s.duration_minutes / 60} ч` : `${s.start_time.slice(0, 5)}–${s.end_time.slice(0, 5)}`;
+      const t = (s.duration_minutes ? `${s.duration_minutes / 60} ч` : s.no_time ? "без времени" : `${s.start_time.slice(0, 5)}–${s.end_time.slice(0, 5)}`) + (s.status === "tentative" ? ", под вопросом" : "") + (s.plus ? " +" : "");
       return `<div class="dr"><span><i class="dot" style="background:${p?.color || "#999"}"></i>${s.shift_date.slice(8, 10)}.${s.shift_date.slice(5, 7)} · ${esc(p?.name || "ПВЗ")} ${p?.marketplace === "wb" ? "WB" : "Ozon"} · ${t}</span><b>${rub(shiftAmount(s, p))}</b></div>`;
     }).join("");
     const extra = [
@@ -81,20 +81,20 @@
       ...(r.tickets ? [`<div class="dr"><span>Тикеты</span><b class="pos">+${rub(r.tickets)}</b></div>`] : []),
       ...(r.acc ? [`<div class="dr"><span>Приёмка WB</span><b class="${r.acc > 0 ? "pos" : "neg"}">${signed(r.acc)}</b></div>`] : []),
     ].join("");
-    return `<tr class="det"><td colspan="9"><div class="dgrid"><div><div class="dh">Смены (${r.shifts.length})</div>${shifts || '<div class="mut">Смен нет</div>'}</div>
+    return `<tr class="det"><td colspan="9"><div class="dgrid"><div><div class="dh">Смены (${r.shifts.filter(Pay.isWorked).length})${Pay.plusLabel(r.shifts) ? " · " + Pay.plusLabel(r.shifts) : ""}</div>${shifts || '<div class="mut">Смен нет</div>'}</div>
       <div><div class="dh">Надбавки, бонусы, штрафы</div>${extra || '<div class="mut">Ничего нет</div>'}</div></div></td></tr>`;
   }
 
   function view() {
     const rows = compute();
     const fund = rows.reduce((s, r) => s + r.total, 0);
-    const shiftsN = rows.reduce((s, r) => s + r.shifts.length, 0);
+    const shiftsN = rows.reduce((s, r) => s + r.shifts.filter(Pay.isWorked).length, 0);
     const cell = (v, cls = "") => `<td class="num ${cls}">${v ? rub(v) : '<span class="dash">—</span>'}</td>`;
     const body = rows.map((r) => {
       const open = P.open === r.e.id;
       const tags = r.markets.map((m) => `<span class="mtag ${m}">${m === "wb" ? "WB" : "Ozon"}</span>`).join("");
       return `<tr class="er ${open ? "open" : ""}" data-act="pay-open:${r.e.id}"><td><span class="chev2">›</span><b>${esc(fullName(r.e))}</b>${r.e.position && Pay.isTraineePosition(r.e.position) ? ' <span class="mtag tr">стажёр</span>' : ""}</td>
-        <td>${tags}</td><td class="num">${r.shifts.length}</td>${cell(r.base)}${cell(r.tickets, "pos")}
+        <td>${tags}</td><td class="num">${r.shifts.filter(Pay.isWorked).length}${Pay.plusDates(r.shifts).length ? ` <span class="mtag" data-tip="${Pay.plusLabel(r.shifts)}">+${Pay.plusDates(r.shifts).length}</span>` : ""}</td>${cell(r.base)}${cell(r.tickets, "pos")}
         <td class="num ${r.acc > 0 ? "pos" : r.acc < 0 ? "neg" : ""}">${r.acc ? signed(r.acc) : '<span class="dash">—</span>'}</td>${cell(r.bonus, "pos")}
         <td class="num ${r.fine ? "neg" : ""}">${r.fine ? "−" + rub(r.fine) : '<span class="dash">—</span>'}</td><td class="num tot">${rub(r.total)}</td></tr>${open ? detail(r) : ""}`;
     }).join("");
@@ -136,8 +136,8 @@
     A.render();
   });
   A.act("pay-export", () => {
-    let csv = csvRow(["Сотрудник", "Смены", "Сумма по тарифам", "Бонусы", "Штрафы", "Итого"]);
-    compute().forEach((r) => { csv += csvRow([fullName(r.e), r.shifts.length, money(r.base), money(r.bonus + r.tickets + r.acc), r.fine, money(r.total)]); });
+    let csv = csvRow(["Сотрудник", "Смены", "Сумма по тарифам", "Бонусы", "Штрафы", "Итого", "Плюсики"]);
+    compute().forEach((r) => { csv += csvRow([fullName(r.e), r.shifts.filter(Pay.isWorked).length, money(r.base), money(r.bonus + r.tickets + r.acc), r.fine, money(r.total), Pay.plusLabel(r.shifts)]); });
     sendCsv(csv, `payroll_${S.year}_${S.month + 1}${suffix()}.csv`);
   });
   A.act("pay-export-shifts", () => {

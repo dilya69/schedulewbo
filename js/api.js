@@ -268,7 +268,7 @@ const Api = (() => {
   async function getShiftsOnDates(dates) {
     const { data, error } = await client
       .from("shifts")
-      .select("pvz_id, shift_date, start_time, end_time, duration_minutes, employee_id")
+      .select("pvz_id, shift_date, start_time, end_time, duration_minutes, employee_id, status, plus, no_time")
       .in("shift_date", dates)
       .not("employee_id", "is", null);
     if (error) throw error;

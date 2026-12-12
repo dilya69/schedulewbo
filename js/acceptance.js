@@ -93,7 +93,7 @@ const Acceptance = (() => {
     const ids = new Set();
     for (const s of shifts) {
       if (s.pvz_id !== pvzId || String(s.shift_date).slice(0, 10) !== date || !s.employee_id) continue;
-      if (s.duration_minutes) continue;
+      if (s.duration_minutes || s.no_time || s.status === "tentative") continue;
       const st = toMin(s.start_time);
       if (st >= toMin(MORNING_FROM) && st <= toMin(MORNING_TO)) ids.add(s.employee_id);
     }

@@ -185,6 +185,12 @@ const Api = (() => {
     if (error) throw error;
     return data;
   }
+  // Личные ставки сотрудника (employee_pay_rules): админ видит все, сотрудник — только свои (RLS)
+  async function getPersonalRates() {
+    const { data, error } = await client.from("employee_pay_rules").select("*").order("valid_from");
+    if (error) throw error;
+    return data;
+  }
   async function addPayRule(rule) {
     const { error } = await client.from("pvz_pay_rules").insert({ ...rule, rate_type: "fixed" });
     if (error) throw error;
@@ -720,7 +726,7 @@ const Api = (() => {
     getShiftsForMonth, getShiftOverlaps, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,
-    getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getAcceptance, upsertAcceptance, setAcceptanceStatus, setAcceptanceShares, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,
+    getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getPersonalRates, getAcceptance, upsertAcceptance, setAcceptanceStatus, setAcceptanceShares, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,
     getNotificationSettings, saveNotificationSettings,
     getWishMonth, setWishMonthEnabled, getWishes, saveMyWish, deleteWish, deleteAllWishes,
   };

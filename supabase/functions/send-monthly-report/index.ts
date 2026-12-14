@@ -77,23 +77,31 @@ function isTraineeOn(shift: any, firstShiftByEmp: Map<string, string>): boolean 
 
 // Фиксированные суммы по промежуткам: правила из БД (pvz_pay_rules, правит админ в админке).
 // Логика та же, что в js/pay.js (fixedAmount). rules = null, если не удалось загрузить: тогда запасной FIXED_PAY.
-function fixedAmount(shift: any, pvz: any, s0: number, e0: number, rules: any[] | null): number | null {
-  if (!rules) {
-    const v = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
-    return v && shift.shift_date >= FIXED_PAY_FROM ? v : null;
-  }
+function pickRule(shift: any, list: any[], s0: number, e0: number): any {
   let best: any = null;
-  for (const r of rules) {
+  for (const r of list) {
     if (r.rate_type && r.rate_type !== "fixed") continue;
     if (toMin(r.start_time) !== s0 || toMin(r.end_time) !== e0) continue;
     const from = String(r.valid_from || "").slice(0, 10);
     if (from && shift.shift_date < from) continue;
     if (!best || from > String(best.valid_from || "").slice(0, 10)) best = r;
   }
+  return best;
+}
+
+// Личные ставки сотрудника (employee_pay_rules) сильнее общего правила ПВЗ.
+function fixedAmount(shift: any, pvz: any, s0: number, e0: number, rules: any[] | null, personal: any[]): number | null {
+  const mine = pickRule(shift, personal, s0, e0);
+  if (mine) return Number(mine.amount);
+  if (!rules) {
+    const v = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
+    return v && shift.shift_date >= FIXED_PAY_FROM ? v : null;
+  }
+  const best = pickRule(shift, rules, s0, e0);
   return best ? Number(best.amount) : null;
 }
 
-function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>, rulesByPvz: Map<string, any[]> | null): number {
+function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>, rulesByPvz: Map<string, any[]> | null, personalByEmp: Map<string, any[]>): number {
   if (shift.status === "tentative") return 0;
   if (shift.custom_amount !== null && shift.custom_amount !== undefined) return Number(shift.custom_amount);
   if (!pvz || shift.no_time) return 0;
@@ -109,7 +117,8 @@ function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>,
 
   // Фиксированные суммы по промежуткам (не для стажёров)
   if (!trainee) {
-    const fixed = fixedAmount(shift, pvz, s0, e0, rulesByPvz ? (rulesByPvz.get(pvz.id) ?? []) : null);
+    const fixed = fixedAmount(shift, pvz, s0, e0, rulesByPvz ? (rulesByPvz.get(pvz.id) ?? []) : null,
+      (personalByEmp.get(shift.employee_id) ?? []).filter((r: any) => r.pvz_id === pvz.id));
     if (fixed !== null) return fixed;
   }
 
@@ -158,13 +167,16 @@ Deno.serve(async (req) => {
     const lastDay = new Date(year, month + 1, 0).getDate();
     const to = `${year}-${String(month + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
 
-    const [{ data: shifts }, { data: bf }, { data: pvzList }, { data: admins }, { data: payRules, error: payRulesErr }] = await Promise.all([
+    const [{ data: shifts }, { data: bf }, { data: pvzList }, { data: admins }, { data: payRules, error: payRulesErr }, { data: personalRules }] = await Promise.all([
       supabase.from("shifts").select("*, employees:employee_id(full_name, position, trainee_from)").gte("shift_date", from).lte("shift_date", to),
       supabase.from("bonuses_fines").select("*, employees:employee_id(full_name)").eq("period_month", from),
       supabase.from("pvz").select("*"),
       supabase.from("employees").select("tg_id").eq("is_admin", true).eq("is_active", true),
       supabase.from("pvz_pay_rules").select("pvz_id, start_time, end_time, amount, rate_type, valid_from").eq("rate_type", "fixed"),
+      supabase.from("employee_pay_rules").select("employee_id, pvz_id, start_time, end_time, amount, valid_from"),
     ]);
+    const personalByEmp = new Map<string, any[]>();
+    for (const r of personalRules ?? []) { const l = personalByEmp.get(r.employee_id) ?? []; l.push(r); personalByEmp.set(r.employee_id, l); }
 
     // правила не загрузились — считаем по встроенной таблице, но не молчим в логах
     let rulesByPvz: Map<string, any[]> | null = null;
@@ -191,7 +203,7 @@ Deno.serve(async (req) => {
     let csv = csvRow(["Дата", "ПВЗ", "Сотрудник", "Начало", "Конец", "Статус", "Сумма"]);
     (shifts ?? []).sort((a: any, b: any) => a.shift_date.localeCompare(b.shift_date)).forEach((s: any) => {
       const pvz = pvzById.get(s.pvz_id);
-      const amount = s.employee_id ? Math.round(shiftAmount(s, pvz, firstShiftByEmp, rulesByPvz)) : "";
+      const amount = s.employee_id ? Math.round(shiftAmount(s, pvz, firstShiftByEmp, rulesByPvz, personalByEmp)) : "";
       const name = (s.employees?.full_name ?? "") + (s.plus ? "+" : "") + (s.no_time ? "*" : "") + (s.status === "tentative" ? "?" : "");
       csv += csvRow([s.shift_date, pvz?.name ?? "", name, s.no_time ? "" : String(s.start_time).slice(0,5), s.no_time ? "" : String(s.end_time).slice(0,5), s.status, amount]);
     });

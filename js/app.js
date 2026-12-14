@@ -143,10 +143,11 @@ const App = (() => {
     const { year, month } = state;
     const admin = state.employee.is_admin;
     const keep = (request, current, what) => request.catch((e) => { console.warn(what, e); return current; });
-    const [pvz, payRules, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
+    const [pvz, payRules, personalRates, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
       myRequests, requests, wishEnabled, wishes, notif] = await Promise.all([
       Api.getPvzList(),
       keep(Api.getPayRules(), state.payRules ?? null, "Фикс. суммы не загрузились, считаю по встроенной таблице:"),
+      keep(Api.getPersonalRates(), state.personalRates ?? [], "Личные ставки не загрузились:"),
       Api.getShiftsForMonth(year, month),
       admin ? Api.getShiftOverlaps(year, month) : [],
       fetchNextShifts(),
@@ -160,7 +161,7 @@ const App = (() => {
       keep(Api.getWishes(wishMonthKey()), state.wishes, "Пожелания не загрузились:"),
       keep(Api.getNotificationSettings(), state.notif, "Настройки уведомлений не загрузились:"),
     ]);
-    return { pvz, payRules, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
+    return { pvz, payRules, personalRates, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
       myRequests, requests, wishEnabled, wishes, notif };
   }
 
@@ -515,6 +516,7 @@ const App = (() => {
     employee: (id) => state.employees.find((x) => x.id === id),
     firstShiftDate: (id) => state.shifts.filter((s) => s.employee_id === id).map((s) => s.shift_date).sort()[0],
     fixedRules: (pvzId) => (state.payRules ? state.payRules.filter((r) => r.pvz_id === pvzId) : null),
+    personalRules: (empId, pvzId) => (state.personalRates || []).filter((r) => r.employee_id === empId && r.pvz_id === pvzId),
   };
   const shiftAmount = (shift, pvz) => Pay.shiftAmount(shift, pvz, payCtx);
   const inPayPeriod = Pay.inPeriod;

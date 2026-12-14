@@ -8,6 +8,7 @@
 // Для типовых промежутков действуют фиксированные суммы: они хранятся в БД (pvz_pay_rules), админ меняет их
 // в админке (Управление ПВЗ → «Фикс. суммы»). Правило действует для смен с даты valid_from; если на один промежуток
 // несколько правил, берётся с самой поздней valid_from, не позже даты смены.
+// Личное правило (employee_id) действует только для этого сотрудника и сильнее общего правила ПВЗ.
 // FIXED_PAY ниже — запасной вариант на случай, если правила не удалось загрузить (и источник начальных данных миграции).
 // Стажёр (слово «стажёр» в должности) в течение месяца со дня первой смены: полная смена 2700 ₽
 // (но не больше суммы самого ПВЗ), остальные смены по 200 ₽/ч, фиксированные суммы не действуют.
@@ -15,6 +16,7 @@
 // КОНТЕКСТ (ctx) — откуда брать данные о сотруднике, чтобы модуль не зависел от состояния приложения:
 //   ctx.employee(empId)       → { position, trainee_from } или undefined
 //   ctx.firstShiftDate(empId) → «ГГГГ-ММ-ДД» самой ранней смены (нужна, пока trainee_from не записан в базе)
+//   ctx.personalRules(empId, pvzId) → [{ start_time, end_time, amount, valid_from }] личные ставки сотрудника (необязательно)
 //   ctx.fixedRules(pvzId)     → [{ start_time, end_time, amount, rate_type, valid_from }] правила этого ПВЗ из БД;
 //                               null/отсутствует = правила не загружены, тогда работает запасной FIXED_PAY
 // ============================================================
@@ -70,18 +72,26 @@ const Pay = (() => {
   // Фиксированная сумма за смену ровно с s0 до e0 (в минутах) или null, если такого правила нет.
   function fixedAmount(shift, pvz, s0, e0, ctx) {
     const rules = typeof ctx.fixedRules === "function" ? ctx.fixedRules(pvz.id) : null;
-    if (!rules) { // правила не загружены: запасная встроенная таблица
+    // личное правило сотрудника (ctx.personalRules) сильнее общего правила ПВЗ; среди равных — самое позднее valid_from
+    const personal = typeof ctx.personalRules === "function" ? (ctx.personalRules(shift.employee_id, pvz.id) || []) : [];
+    const pick = (list) => {
+      let best = null;
+      for (const r of list) {
+        if (r.rate_type && r.rate_type !== "fixed") continue;
+        if (toMin(r.start_time) !== s0 || toMin(r.end_time) !== e0) continue;
+        const from = String(r.valid_from || "").slice(0, 10);
+        if (from && shift.shift_date < from) continue;
+        if (!best || from > String(best.valid_from || "").slice(0, 10)) best = r;
+      }
+      return best;
+    };
+    const mine = pick(personal);
+    if (mine) return Number(mine.amount);
+    if (!rules) { // правила ПВЗ не загружены: запасная встроенная таблица
       const v = FIXED_PAY[`${pvz.name}|${s0 / 60}-${e0 / 60}`];
       return v && shift.shift_date >= FIXED_PAY_FROM ? v : null;
     }
-    let best = null;
-    for (const r of rules) {
-      if (r.rate_type && r.rate_type !== "fixed") continue;
-      if (toMin(r.start_time) !== s0 || toMin(r.end_time) !== e0) continue;
-      const from = String(r.valid_from || "").slice(0, 10);
-      if (from && shift.shift_date < from) continue;
-      if (!best || from > String(best.valid_from || "").slice(0, 10)) best = r;
-    }
+    const best = pick(rules);
     return best ? Number(best.amount) : null;
   }
 

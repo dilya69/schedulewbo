@@ -66,6 +66,15 @@ eq(amountDb(nov, [rule("09:00", "15:00", 1777, "2026-11-01", "hourly")]), 1500, 
 eq(amountDb(sh("tr", "2026-11-20", "09:00", "15:00"), [rule("09:00", "15:00", 1777)]), 1200, "стажёр: правила не действуют");
 eq(amountDb(sh("boss", "2026-11-20", "09:00", "21:00", { custom_amount: 5 }), [rule("09:00", "21:00", 1777)]), 5, "ручная сумма сильнее правила");
 eq(amountDb(sh("boss", "2026-11-20", "09:00", "22:00"), [rule("09:00", "22:00", 3333)]), 3333, "правило на полную смену перекрывает сумму ПВЗ");
+// личные ставки (ctx.personalRules)
+const personal = (s, e, amount, valid_from = "2026-11-01") => ({ start_time: s, end_time: e, amount, valid_from });
+const withPersonal = (rules, mine) => ({ ...ctx, fixedRules: () => rules, personalRules: (emp) => (emp === "boss" ? mine : []) });
+eq(Pay.shiftAmount(nov, turgWB, withPersonal([rule("09:00", "15:00", 1600)], [personal("09:00", "15:00", 1900)])), 1900, "личная ставка сильнее общего правила");
+eq(Pay.shiftAmount(sh("other", "2026-11-20", "09:00", "15:00"), turgWB, withPersonal([rule("09:00", "15:00", 1600)], [personal("09:00", "15:00", 1900)])), 1600, "чужая личная ставка не действует");
+eq(Pay.shiftAmount(nov, turgWB, withPersonal([rule("09:00", "15:00", 1600, "2026-11-10")], [personal("09:00", "15:00", 1900)])), 1900, "личная сильнее, даже если общее правило новее");
+eq(Pay.shiftAmount(nov, turgWB, withPersonal([rule("09:00", "15:00", 1600)], [personal("09:00", "17:00", 1900)])), 1600, "личная на другой промежуток не подходит");
+eq(Pay.shiftAmount(nov, turgWB, { ...withPersonal(null, [personal("09:00", "15:00", 1900)]) }), 1900, "личная работает, даже если правила ПВЗ не загрузились");
+eq(Pay.shiftAmount(sh("tr", "2026-11-20", "09:00", "15:00"), turgWB, { ...withPersonal([], []), personalRules: () => [personal("09:00", "15:00", 1900)] }), 1200, "стажёр: личные ставки не действуют");
 eq(Pay.shiftAmount(nov, turgWB, { ...ctx, fixedRules: () => null }), 1600, "правила не загрузились (null): запасной FIXED_PAY");
 eq(Pay.shiftAmount(oct, turgWB, { ...ctx, fixedRules: () => null }), 1500, "запасной FIXED_PAY тоже не действует до 01.11");
 

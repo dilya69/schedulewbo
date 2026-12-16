@@ -95,7 +95,7 @@ window.Quest = (() => {
     }
     const o = modal(`<h3>📦 Посылка</h3><p class="quest-riddle">${esc(box.riddle)}</p>
       <form><input type="text" placeholder="Ваш ответ" autocomplete="off"><button class="quest-ok">Ответить</button></form>
-      <small>Попыток: 3</small><div class="quest-msg">${help(box)}</div>${found()}`);
+      <small>Попыток мало</small><div class="quest-msg">${help(box)}</div>${found()}`);
     o.querySelector("form").onsubmit = async (ev) => {
       ev.preventDefault();
       const val = o.querySelector("input").value.trim();

@@ -6,7 +6,8 @@
 //  2) повторы этого напоминания каждые repeat_minutes (если > 0) до начала смены,
 //     но не больше MAX_REPEATS повторов, чтобы не завалить человека сообщениями;
 //  3) ежедневное напоминание в daily_time (по Москве) со списком смен на сегодня
-//     (если на сегодня смен нет — ничего не шлёт).
+//     (если на сегодня смен нет — ничего не шлёт);
+//  4) квест «Посылка»: в 10:00 про новую коробку и в 22:00, если она всё ещё не пройдена.
 //
 // Настройки берутся из notification_settings. Если у сотрудника ещё нет строки настроек
 // (он не открывал профиль), ему приходит только одно напоминание за 120 минут.
@@ -182,6 +183,39 @@ function planConfirms(now, shifts) {
   }
   return out;
 }
+
+// ---------- квест «Посылка» ----------
+// Утром и вечером тем, у кого quest_players.notify, пока есть непройденная коробка.
+// В день финала (needs_release) и позже не пишем.
+const QUEST_MORNING = 10 * 60, QUEST_EVENING = 22 * 60;
+const QUEST_NUDGES = [
+  "А часики тикают...",
+  "Кажется, что-то сегодня забыли мы",
+  "Я понимаю, что затея глупо реализована, но без этого никуда",
+];
+
+function planQuest(now, steps, players) {
+  const { ymd: today, minutes } = mskNow(now);
+  const slot = inWindow(minutes - QUEST_MORNING) ? "am" : inWindow(minutes - QUEST_EVENING) ? "pm" : null;
+  if (!slot) return [];
+  const daily = (steps ?? []).filter((s) => !s.needs_release);
+  const lastDay = daily.map((s) => mskNow(new Date(s.open_at)).ymd).sort().pop();
+  if (!lastDay || today > lastDay) return [];
+  const open = daily.filter((s) => new Date(s.open_at) <= now).length;
+
+  const out = [];
+  for (const p of players ?? []) {
+    const emp = p.employees;
+    if (!emp || !(Number(emp.tg_id) > 0) || emp.is_active === false) continue;
+    const waiting = open - p.solved;
+    if (p.finished || waiting <= 0) continue;
+    const text = slot === "pm" ? QUEST_NUDGES[(open - 1) % QUEST_NUDGES.length]
+      : waiting > 1 ? "📦 Вам приехала ещё одна посылка"
+      : p.solved ? "📦 Приехала новая посылка" : "📦 Вам приехала посылка";
+    out.push({ employeeId: p.employee_id, chatId: Number(emp.tg_id), key: `${today} ${slot}`, text });
+  }
+  return out;
+}
 // </logic>
 
 const BOT_TOKEN = Deno.env.get("BOT_TOKEN");
@@ -251,5 +285,20 @@ Deno.serve(async (req) => {
     else await supabase.from("shifts").update({ confirm_stage: m.stage - 1 }).eq("id", m.shiftId); // не дошло — повторим
   }
 
-  return new Response(JSON.stringify({ confirms, sent, ...byKind }), { headers: { "Content-Type": "application/json" } });
+  const { data: questSteps } = await supabase.from("quest_steps").select("open_at, needs_release");
+  const { data: questPlayers } = await supabase
+    .from("quest_players")
+    .select("employee_id, solved, finished, employees:employee_id(tg_id, is_active)")
+    .eq("is_player", true).eq("notify", true);
+  let quest = 0;
+  for (const m of planQuest(now, questSteps ?? [], questPlayers ?? [])) {
+    // сначала отмечаем отправку: пересекающиеся запуски крона не пришлют дважды
+    const { data: claimed } = await supabase.from("quest_players").update({ notified: m.key })
+      .eq("employee_id", m.employeeId).or(`notified.is.null,notified.neq."${m.key}"`).select("employee_id");
+    if (!claimed?.length) continue;
+    if (await sendMessage(m.chatId, m.text)) quest++;
+    else await supabase.from("quest_players").update({ notified: null }).eq("employee_id", m.employeeId);
+  }
+
+  return new Response(JSON.stringify({ quest, confirms, sent, ...byKind }), { headers: { "Content-Type": "application/json" } });
 });

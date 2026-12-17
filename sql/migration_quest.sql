@@ -82,23 +82,28 @@ begin
 end $$;
 
 -- ответ на загадку (для приветствия p_answer не важен). Попыток сколько угодно.
+-- Прогресс у игроков общий (проверяющий идёт отдельно).
 create or replace function public.quest_answer(p_step int, p_answer text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare p quest_players; s quest_steps; total int;
 begin
   p := quest_me();
   if p.employee_id is null or not p.is_player then raise exception 'нет доступа'; end if;
-  select * into p from quest_players where employee_id = p.employee_id for update;
+  -- блокируем всех игроков разом, чтобы два ответа не засчитались дважды
+  perform 1 from quest_players where is_player order by employee_id for update;
+  select * into p from quest_players where employee_id = p.employee_id;
   select * into s from quest_steps where step = p.solved;
   if not found or s.step <> p_step or (not p.is_tester and (now() < s.open_at
      or (s.needs_release and not (select released from quest_settings where id = 1)))) then
     return jsonb_build_object('ok', false, 'stale', true);
   end if;
   if s.answer is not null and quest_norm(s.answer) <> quest_norm(p_answer) then
-    update quest_players set tries = tries + 1 where employee_id = p.employee_id;
+    update quest_players set tries = tries + 1
+     where employee_id = p.employee_id or (not p.is_tester and is_player and not is_tester);
     return jsonb_build_object('ok', false);
   end if;
-  update quest_players set solved = solved + 1, tries = 0 where employee_id = p.employee_id;
+  update quest_players set solved = p.solved + 1, tries = 0
+   where employee_id = p.employee_id or (not p.is_tester and is_player and not is_tester);
   select count(*) into total from quest_steps;
   return jsonb_build_object('ok', true, 'word', s.word, 'last', s.step = total - 1);
 end $$;
@@ -108,9 +113,10 @@ language plpgsql security definer set search_path = public as $$
 declare p quest_players;
 begin
   p := quest_me();
-  if p.employee_id is null or p.solved < (select count(*) from quest_steps) then return false; end if;
+  if p.employee_id is null or not p.is_player or p.solved < (select count(*) from quest_steps) then return false; end if;
   if quest_norm(p_phrase) <> quest_norm((select phrase from quest_settings where id = 1)) then return false; end if;
-  update quest_players set finished = true where employee_id = p.employee_id;
+  update quest_players set finished = true
+   where employee_id = p.employee_id or (not p.is_tester and is_player and not is_tester);
   return true;
 end $$;
 

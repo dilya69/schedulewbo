@@ -230,9 +230,18 @@
         <div class="pvbtn"><button class="btn" data-act="pvz-rate:${p.id}">Тариф</button><button class="btn" data-act="pvz-fixed:${p.id}" data-tip="Фиксированные суммы за смены по промежуткам">Фикс. суммы</button><button class="btn no" data-act="pvz-del:${p.id}">Удалить</button></div></div>`;
     };
     const group = (net, title) => { const l = S.pvz.filter((p) => p.marketplace === net); return l.length ? `<h3 style="margin:18px 0 10px">${title}</h3>${l.map(card).join("")}` : ""; };
-    return `<div class="head"><h1>Управление ПВЗ</h1><div class="ag"><button class="p" data-act="pvz-add">+ Добавить ПВЗ</button></div></div>${group("wb", "Wildberries")}${group("ozon", "Ozon")}
-      <div class="mut" style="margin-top:12px">Смена с точным промежутком из «Фикс. сумм» оплачивается этой суммой. Любая другая, кроме полной: часы × 250 ₽ (началась до 17:00) или × 200 ₽ (с 17:00). Стажёры: полная смена 2 700 ₽ (не больше суммы ПВЗ), остальное по 200 ₽/ч.</div>`;
+    const cur = Pay.settingsOn(S.paySettings, todayStr());
+    const settingsCard = `<div class="card pv"><i class="sq" style="background:var(--accent,#007aff)"></i>
+        <div style="width:170px"><b>Общие ставки</b><div class="mut">смены без фикс. суммы</div></div>
+        <div class="pvfacts"><div><span class="mut">До ${cur.late_from}:00</span><b>${cur.rate_early} ₽/ч</b></div>
+          <div><span class="mut">С ${cur.late_from}:00</span><b>${cur.rate_late} ₽/ч</b></div>
+          <div><span class="mut">Стажёр</span><b>${Number(cur.trainee_full).toLocaleString("ru-RU")} ₽ · ${cur.trainee_hourly} ₽/ч</b></div></div>
+        <div class="pvbtn">${S.paySettings ? `<button class="btn" data-act="pay-settings">Изменить</button>` : `<span class="mut">настройки в базе недоступны</span>`}</div></div>`;
+    return `<div class="head"><h1>Управление ПВЗ</h1><div class="ag"><button class="p" data-act="pvz-add">+ Добавить ПВЗ</button></div></div>${settingsCard}${group("wb", "Wildberries")}${group("ozon", "Ozon")}
+      <div class="mut" style="margin-top:12px">Смена с точным промежутком из «Фикс. сумм» оплачивается этой суммой. Любая другая, кроме полной: часы × ${cur.rate_early} ₽ (началась до ${cur.late_from}:00) или × ${cur.rate_late} ₽ (с ${cur.late_from}:00). Стажёры: полная смена ${Number(cur.trainee_full).toLocaleString("ru-RU")} ₽ (не больше суммы ПВЗ), остальное по ${cur.trainee_hourly} ₽/ч.</div>`;
   }
+  const todayStr = () => { const n = new Date(); return `${n.getFullYear()}-${pad2(n.getMonth() + 1)}-${pad2(n.getDate())}`; };
+  const monthStartStr = () => todayStr().slice(0, 8) + "01";
   A.section("pvz", { view: pvzView, enter: async () => { S.pvz = await Api.getPvzList(); } });
   A.act("pvz-add", () => {
     A.modal("Добавить ПВЗ", `${A.fsec("Основное", "package", `<label>Название</label><input type="text" id="f_name" placeholder="Название ПВЗ">
@@ -266,49 +275,16 @@
       catch (e) { toast("🚫 " + (e.message || e)); return false; }
     });
   });
-  // ---- фиксированные суммы за промежутки (таблица pvz_pay_rules, читает js/pay.js) ----
-  const dateOnly = (d) => String(d || "").slice(0, 10);
-  const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d));
+  // ---- фиксированные суммы за промежутки (таблица pvz_pay_rules, читает js/pay.js; форма и проверки — js/pay-editor.js) ----
   A.act("pvz-fixed", async (id) => {
     const p = S.pvz.find((x) => x.id === id);
     if (!p) return;
     try { S.payRules = await Api.getPayRules(); } catch (e) { toast("🚫 Не загрузились фиксированные суммы: " + (e.message || e)); return; }
-    const rules = S.payRules.filter((r) => r.pvz_id === id);
-    const now = new Date(), monthStart = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-01`;
-    const row = (r) => `<tr data-rid="${r.id}" data-amount="${Number(r.amount)}" data-from="${dateOnly(r.valid_from)}">
-        <td><b>${hhmm(r.start_time)}–${hhmm(r.end_time)}</b></td>
-        <td><input type="number" min="0" step="50" data-f="amount" value="${Number(r.amount)}" style="width:96px"></td>
-        <td><input type="date" data-f="from" value="${dateOnly(r.valid_from)}"></td>
-        <td><label><input type="checkbox" data-f="del"> удалить</label></td></tr>`;
-    A.modal(`Фикс. суммы: ${p.name}`, `
-      <div class="mut" style="margin-bottom:8px">Смена ровно с «начала» до «конца» оплачивается этой суммой (кроме стажёров). Правило действует для смен с даты «с».
-        Новая сумма только для будущих смен: добавь такой же промежуток с новой датой, старую запись не трогай. Изменение суммы в существующей строке пересчитает и прошлые смены.</div>
-      <table style="width:100%;border-collapse:collapse"><thead><tr class="mut"><td>Промежуток</td><td>Сумма, ₽</td><td>Действует с</td><td></td></tr></thead>
-        <tbody>${rules.map(row).join("") || '<tr><td colspan="4" class="mut">Правил нет</td></tr>'}</tbody></table>
-      <h4 style="margin:14px 0 6px">Добавить правило</h4>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <input type="time" id="fr_s"> — <input type="time" id="fr_e">
-        <input type="number" id="fr_a" min="0" step="50" placeholder="Сумма, ₽" style="width:110px">
-        <input type="date" id="fr_v" value="${monthStart}"></div>`, async () => {
-      const ops = [];
-      for (const tr of document.querySelectorAll("#modal tr[data-rid]")) {
-        const rid = tr.dataset.rid, q = (f) => tr.querySelector(`[data-f="${f}"]`);
-        if (q("del").checked) { ops.push(() => Api.deletePayRule(rid)); continue; }
-        const amount = Number(q("amount").value), from = q("from").value;
-        if (!(amount >= 0) || q("amount").value === "") { toast("Укажи сумму (0 или больше)"); return false; }
-        if (!validDate(from)) { toast("Укажи дату «с»"); return false; }
-        if (amount !== Number(tr.dataset.amount) || from !== tr.dataset.from) ops.push(() => Api.updatePayRule(rid, { amount, valid_from: from }));
-      }
-      const s = $v("fr_s"), e = $v("fr_e"), a = $v("fr_a"), v = $v("fr_v");
-      if (s || e || a !== "") {
-        if (!s || !e || s >= e) { toast("У нового правила конец должен быть позже начала"); return false; }
-        if (a === "" || !(Number(a) >= 0)) { toast("Укажи сумму нового правила"); return false; }
-        if (!validDate(v)) { toast("Укажи дату «с» нового правила"); return false; }
-        const h = (x) => String(Number(x.slice(0, 2))) + (x.slice(3, 5) === "00" ? "" : ":" + x.slice(3, 5));
-        ops.push(() => Api.addPayRule({ pvz_id: id, start_time: s, end_time: e, amount: Number(a), label: `${h(s)}–${h(e)}`, valid_from: v }));
-      }
-      if (!ops.length) return; // ничего не менялось
-      try { for (const op of ops) await op(); }
+    A.modal(`Фикс. суммы: ${p.name}`, PayEditor.fixedHtml(S.payRules.filter((r) => r.pvz_id === id), monthStartStr()), async () => {
+      const plan = PayEditor.planFixed(PayEditor.readFixed(document.getElementById("modal")), id);
+      if (plan.error) { toast(plan.error); return false; }
+      if (!plan.ops.length) return; // ничего не менялось
+      try { await PayEditor.applyFixed(plan.ops, Api); }
       catch (err) {
         S.payRules = await Api.getPayRules().catch(() => S.payRules);
         toast(/duplicate|unique/i.test(err.message || "") ? "🚫 Такое правило (промежуток и дата) уже есть" : "🚫 " + (err.message || err));
@@ -316,6 +292,20 @@
       }
       S.payRules = await Api.getPayRules();
       A.render(); toast("✅ Фиксированные суммы сохранены");
+    });
+  });
+  // ---- общие ставки (таблица pay_settings, история по датам) ----
+  A.act("pay-settings", async () => {
+    try { S.paySettings = await Api.getPaySettings(); } catch (e) { toast("🚫 Не загрузились общие ставки: " + (e.message || e)); return; }
+    const cur = Pay.settingsOn(S.paySettings, todayStr());
+    A.modal("Общие ставки", PayEditor.settingsHtml(S.paySettings, cur, monthStartStr()), async () => {
+      const plan = PayEditor.planSettings(PayEditor.readSettings(document.getElementById("modal")), S.paySettings);
+      if (plan.error) { toast(plan.error); return false; }
+      if (!plan.ops.length) return; // ничего не менялось
+      try { await PayEditor.applySettings(plan.ops, Api); }
+      catch (err) { S.paySettings = await Api.getPaySettings().catch(() => S.paySettings); toast("🚫 " + (err.message || err)); return false; }
+      S.paySettings = await Api.getPaySettings();
+      A.render(); toast("✅ Ставки сохранены");
     });
   });
   A.act("pvz-del", async (id) => {

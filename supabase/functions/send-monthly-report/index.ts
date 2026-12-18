@@ -31,8 +31,10 @@ function csvRow(fields: unknown[]): string {
 // Полная смена (от открытия до закрытия ПВЗ) = pvz.full_shift_pay.
 // Остальные смены = часы × 250 ₽/ч (начало до 17:00) или × 200 ₽/ч (с 17:00).
 // Стажёр (в должности «стажер»), месяц со дня первой смены: полная смена 2700 (не больше суммы ПВЗ), остальное по 200 ₽/ч.
+// Эти значения — по умолчанию: актуальные ставки лежат в БД (pay_settings, с историей по датам), см. settingsOn ниже.
 const RATE_EARLY = 250, RATE_LATE = 200, RATE_LATE_FROM = 17 * 60;
 const TRAINEE_FULL = 2700, TRAINEE_HOURLY = 200;
+const DEFAULT_SETTINGS = { rate_early: RATE_EARLY, rate_late: RATE_LATE, late_from: RATE_LATE_FROM / 60, trainee_full: TRAINEE_FULL, trainee_hourly: TRAINEE_HOURLY };
 const RE_TRAINEE = /стаж[её]р/i;
 const FIXED_PAY_FROM = "2026-11-01";
 const FIXED_PAY: Record<string, number> = { "Тургенева WB|9-15": 1600, "Тургенева WB|15-22": 1600,
@@ -101,14 +103,32 @@ function fixedAmount(shift: any, pvz: any, s0: number, e0: number, rules: any[] 
   return best ? Number(best.amount) : null;
 }
 
-function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>, rulesByPvz: Map<string, any[]> | null, personalByEmp: Map<string, any[]>): number {
+// Общие ставки на дату смены (та же логика, что Pay.settingsOn в js/pay.js): запись с самой поздней valid_from не позже даты.
+function settingsOn(list: any[] | null, dateStr: string) {
+  let best: any = null;
+  for (const r of list ?? []) {
+    const from = String(r.valid_from || "").slice(0, 10);
+    if (from && dateStr < from) continue;
+    if (!best || from > String(best.valid_from || "").slice(0, 10)) best = r;
+  }
+  if (!best) return DEFAULT_SETTINGS;
+  const num = (v: any, d: number) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? d : Number(v));
+  return {
+    rate_early: num(best.rate_early, DEFAULT_SETTINGS.rate_early), rate_late: num(best.rate_late, DEFAULT_SETTINGS.rate_late),
+    late_from: num(best.late_from, DEFAULT_SETTINGS.late_from),
+    trainee_full: num(best.trainee_full, DEFAULT_SETTINGS.trainee_full), trainee_hourly: num(best.trainee_hourly, DEFAULT_SETTINGS.trainee_hourly),
+  };
+}
+
+function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>, rulesByPvz: Map<string, any[]> | null, personalByEmp: Map<string, any[]>, paySettings: any[] | null): number {
   if (shift.status === "tentative") return 0;
   if (shift.custom_amount !== null && shift.custom_amount !== undefined) return Number(shift.custom_amount);
   if (!pvz || shift.no_time) return 0;
 
+  const st = settingsOn(paySettings, shift.shift_date);
   const trainee = isTraineeOn(shift, firstShiftByEmp);
   const s0 = toMin(shift.start_time);
-  const rate = trainee ? TRAINEE_HOURLY : (s0 < RATE_LATE_FROM ? RATE_EARLY : RATE_LATE);
+  const rate = trainee ? st.trainee_hourly : (s0 < st.late_from * 60 ? st.rate_early : st.rate_late);
 
   if (shift.duration_minutes) return (Number(shift.duration_minutes) / 60) * rate;
 
@@ -125,7 +145,7 @@ function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>,
   const isFull = s0 === toMin(pvz.default_start_time ?? "09:00") && e0 === toMin(pvz.default_end_time ?? "21:00");
   if (isFull) {
     const full = Number(pvz.full_shift_pay || 0);
-    return trainee ? Math.min(TRAINEE_FULL, full) : full;
+    return trainee ? Math.min(st.trainee_full, full) : full;
   }
   return ((e0 - s0) / 60) * rate;
 }
@@ -167,14 +187,17 @@ Deno.serve(async (req) => {
     const lastDay = new Date(year, month + 1, 0).getDate();
     const to = `${year}-${String(month + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
 
-    const [{ data: shifts }, { data: bf }, { data: pvzList }, { data: admins }, { data: payRules, error: payRulesErr }, { data: personalRules }] = await Promise.all([
+    const [{ data: shifts }, { data: bf }, { data: pvzList }, { data: admins }, { data: payRules, error: payRulesErr }, { data: personalRules }, { data: paySettings, error: paySettingsErr }] = await Promise.all([
       supabase.from("shifts").select("*, employees:employee_id(full_name, position, trainee_from)").gte("shift_date", from).lte("shift_date", to),
       supabase.from("bonuses_fines").select("*, employees:employee_id(full_name)").eq("period_month", from),
       supabase.from("pvz").select("*"),
       supabase.from("employees").select("tg_id").eq("is_admin", true).eq("is_active", true),
       supabase.from("pvz_pay_rules").select("pvz_id, start_time, end_time, amount, rate_type, valid_from").eq("rate_type", "fixed"),
       supabase.from("employee_pay_rules").select("employee_id, pvz_id, start_time, end_time, amount, valid_from"),
+      supabase.from("pay_settings").select("valid_from, rate_early, rate_late, late_from, trainee_full, trainee_hourly"),
     ]);
+    // ставки не загрузились — считаем по значениям по умолчанию, но не молчим в логах
+    if (paySettingsErr || !paySettings) console.error("pay_settings не загрузились, считаю по значениям по умолчанию:", paySettingsErr);
     const personalByEmp = new Map<string, any[]>();
     for (const r of personalRules ?? []) { const l = personalByEmp.get(r.employee_id) ?? []; l.push(r); personalByEmp.set(r.employee_id, l); }
 
@@ -203,7 +226,7 @@ Deno.serve(async (req) => {
     let csv = csvRow(["Дата", "ПВЗ", "Сотрудник", "Начало", "Конец", "Статус", "Сумма"]);
     (shifts ?? []).sort((a: any, b: any) => a.shift_date.localeCompare(b.shift_date)).forEach((s: any) => {
       const pvz = pvzById.get(s.pvz_id);
-      const amount = s.employee_id ? Math.round(shiftAmount(s, pvz, firstShiftByEmp, rulesByPvz, personalByEmp)) : "";
+      const amount = s.employee_id ? Math.round(shiftAmount(s, pvz, firstShiftByEmp, rulesByPvz, personalByEmp, paySettings ?? null)) : "";
       const name = (s.employees?.full_name ?? "") + (s.plus ? "+" : "") + (s.no_time ? "*" : "") + (s.status === "tentative" ? "?" : "");
       csv += csvRow([s.shift_date, pvz?.name ?? "", name, s.no_time ? "" : String(s.start_time).slice(0,5), s.no_time ? "" : String(s.end_time).slice(0,5), s.status, amount]);
     });

@@ -1739,3 +1739,10 @@ button.sat-body:active { transform: none; scale: 0.94; }
 
 .skeleton.sm { height: 44px; }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* Общие ставки оплаты в «Управлении ПВЗ» */
+.pay-settings-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 10px 12px; border-radius: 14px; background: var(--card-secondary); border: 1px solid var(--border); }
+.pay-settings-card .ps-title { font-size: 12px; font-weight: 700; color: var(--text); }
+.pay-settings-card .ps-sum { margin-top: 2px; font-size: 11px; line-height: 1.4; color: var(--text-secondary); }
+.pay-settings-card button { flex-shrink: 0; display: flex; border: none; background: none; padding: 4px; color: #ff9500; cursor: pointer; }
+.pay-settings-card button svg { width: 16px; height: 16px; }

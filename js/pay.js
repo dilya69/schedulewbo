@@ -4,10 +4,13 @@
 //
 // ТАРИФЫ
 // Полная смена (от открытия до закрытия ПВЗ) = фиксированная сумма ПВЗ (pvz.full_shift_pay).
-// Любая другая смена = часы × ставка: 250 ₽/ч, если началась до 17:00, и 200 ₽/ч, если с 17:00.
+// Любая другая смена = часы × ставка: по умолчанию 250 ₽/ч, если началась до 17:00, и 200 ₽/ч, если с 17:00.
+// Эти общие ставки (и ставки стажёра) хранятся в БД (pay_settings) с историей по датам, админ меняет их в админке и
+// в мини-приложении (Управление ПВЗ → «Общие ставки»). Константы ниже — значения по умолчанию на случай, если
+// настройки не загрузились (они же — базовая запись миграции).
 // Для типовых промежутков действуют фиксированные суммы: они хранятся в БД (pvz_pay_rules), админ меняет их
-// в админке (Управление ПВЗ → «Фикс. суммы»). Правило действует для смен с даты valid_from; если на один промежуток
-// несколько правил, берётся с самой поздней valid_from, не позже даты смены.
+// в админке (Управление ПВЗ → «Фикс. суммы») и в мини-приложении (карточка «Тариф» ПВЗ). Правило действует для смен
+// с даты valid_from; если на один промежуток несколько правил, берётся с самой поздней valid_from, не позже даты смены.
 // Личное правило (employee_id) действует только для этого сотрудника и сильнее общего правила ПВЗ.
 // FIXED_PAY ниже — запасной вариант на случай, если правила не удалось загрузить (и источник начальных данных миграции).
 // Стажёр (слово «стажёр» в должности) в течение месяца со дня первой смены: полная смена 2700 ₽
@@ -19,10 +22,13 @@
 //   ctx.personalRules(empId, pvzId) → [{ start_time, end_time, amount, valid_from }] личные ставки сотрудника (необязательно)
 //   ctx.fixedRules(pvzId)     → [{ start_time, end_time, amount, rate_type, valid_from }] правила этого ПВЗ из БД;
 //                               null/отсутствует = правила не загружены, тогда работает запасной FIXED_PAY
+//   ctx.paySettings()         → [{ valid_from, rate_early, rate_late, late_from, trainee_full, trainee_hourly }] общие ставки
+//                               из БД (необязательно; нет или пусто = значения по умолчанию)
 // ============================================================
 const Pay = (() => {
   const RATE_EARLY = 250, RATE_LATE = 200, RATE_LATE_FROM = 17 * 60;
   const TRAINEE_FULL = 2700, TRAINEE_HOURLY = 200;
+  const DEFAULT_SETTINGS = { rate_early: RATE_EARLY, rate_late: RATE_LATE, late_from: RATE_LATE_FROM / 60, trainee_full: TRAINEE_FULL, trainee_hourly: TRAINEE_HOURLY };
   const RE_TRAINEE = /стаж[её]р/i;
   const FIXED_PAY_FROM = "2026-11-01";
   const FIXED_PAY = { "Тургенева WB|9-15": 1600, "Тургенева WB|15-22": 1600,
@@ -112,6 +118,24 @@ const Pay = (() => {
   // знак у имени: «?» виден всем, «+» и «*» — только админу
   const nameMark = (s, admin) => (admin && s.plus ? "+" : "") + (admin && s.no_time ? "*" : "") + (s.status === "tentative" ? "?" : "");
 
+  // Общие ставки на дату смены: запись pay_settings с самой поздней valid_from не позже этой даты.
+  // Нет записей (или все позже даты) — значения по умолчанию. Числа из БД приходят и строками, приводим явно.
+  function settingsOn(list, dateStr) {
+    let best = null;
+    for (const r of list || []) {
+      const from = String(r.valid_from || "").slice(0, 10);
+      if (from && dateStr < from) continue;
+      if (!best || from > String(best.valid_from || "").slice(0, 10)) best = r;
+    }
+    if (!best) return DEFAULT_SETTINGS;
+    const num = (v, d) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? d : Number(v));
+    return {
+      rate_early: num(best.rate_early, DEFAULT_SETTINGS.rate_early), rate_late: num(best.rate_late, DEFAULT_SETTINGS.rate_late),
+      late_from: num(best.late_from, DEFAULT_SETTINGS.late_from),
+      trainee_full: num(best.trainee_full, DEFAULT_SETTINGS.trainee_full), trainee_hourly: num(best.trainee_hourly, DEFAULT_SETTINGS.trainee_hourly),
+    };
+  }
+
   function shiftAmount(shift, pvz, ctx) {
     if (shift.status === "tentative") return 0;
     if (shift.custom_amount !== undefined && shift.custom_amount !== null && shift.custom_amount !== "") {
@@ -119,9 +143,10 @@ const Pay = (() => {
     }
     if (!pvz || shift.no_time) return 0;
 
+    const st = settingsOn(typeof ctx.paySettings === "function" ? ctx.paySettings() : null, shift.shift_date);
     const trainee = isTraineeOn(shift.employee_id, shift.shift_date, ctx);
     const s0 = toMin(shift.start_time);
-    const rate = trainee ? TRAINEE_HOURLY : (s0 < RATE_LATE_FROM ? RATE_EARLY : RATE_LATE);
+    const rate = trainee ? st.trainee_hourly : (s0 < st.late_from * 60 ? st.rate_early : st.rate_late);
 
     // смена «на N часов» без точного времени: часы × ставка
     if (shift.duration_minutes) return (shift.duration_minutes / 60) * rate;
@@ -137,7 +162,7 @@ const Pay = (() => {
     const isFull = s0 === toMin(pvz.default_start_time || "09:00") && e0 === toMin(pvz.default_end_time || "21:00");
     if (isFull) {
       const full = Number(pvz.full_shift_pay || 0);
-      return trainee ? Math.min(TRAINEE_FULL, full) : full;
+      return trainee ? Math.min(st.trainee_full, full) : full;
     }
     return ((e0 - s0) / 60) * rate;
   }
@@ -175,7 +200,7 @@ const Pay = (() => {
     return half * (!period || period === "full" ? 2 : 1);
   }
 
-  return { shiftAmount, isWorked, marksLabel, marksShort, nameMark, isTraineeOn, isTraineePosition, inPeriod, bfHalf, bfInPeriod, allowanceAmount, TICKET_HALF_PAY, FIXED_PAY, FIXED_PAY_FROM };
+  return { shiftAmount, settingsOn, isWorked, marksLabel, marksShort, nameMark, isTraineeOn, isTraineePosition, inPeriod, bfHalf, bfInPeriod, allowanceAmount, TICKET_HALF_PAY, FIXED_PAY, FIXED_PAY_FROM, DEFAULT_SETTINGS };
 })();
 
 if (typeof module !== "undefined") module.exports = Pay;

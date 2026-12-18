@@ -204,6 +204,25 @@ const Api = (() => {
     if (error) throw error;
   }
 
+  // ---------- Общие ставки оплаты (pay_settings, с историей по датам; читает js/pay.js) ----------
+  async function getPaySettings() {
+    const { data, error } = await client.from("pay_settings").select("*").order("valid_from");
+    if (error) throw error;
+    return data;
+  }
+  async function addPaySetting(fields) {
+    const { error } = await client.from("pay_settings").insert(fields);
+    if (error) throw error;
+  }
+  async function updatePaySetting(id, fields) {
+    const { error } = await client.from("pay_settings").update(fields).eq("id", id);
+    if (error) throw error;
+  }
+  async function deletePaySetting(id) {
+    const { error } = await client.from("pay_settings").delete().eq("id", id);
+    if (error) throw error;
+  }
+
   // массово создаёт свободные смены на весь месяц для всех ПВЗ,
   // но только для тех дней/ПВЗ, где ещё вообще нет ни одной смены
   async function bulkCreateFreeMonth(year, month) {
@@ -722,7 +741,7 @@ const Api = (() => {
     questCall,
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe,
-    getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, bulkCreateFreeMonth,
+    getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, getPaySettings, addPaySetting, updatePaySetting, deletePaySetting, bulkCreateFreeMonth,
     getShiftsForMonth, getShiftOverlaps, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,

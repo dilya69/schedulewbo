@@ -143,11 +143,12 @@ const App = (() => {
     const { year, month } = state;
     const admin = state.employee.is_admin;
     const keep = (request, current, what) => request.catch((e) => { console.warn(what, e); return current; });
-    const [pvz, payRules, personalRates, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
+    const [pvz, payRules, personalRates, paySettings, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
       myRequests, requests, wishEnabled, wishes, notif] = await Promise.all([
       Api.getPvzList(),
       keep(Api.getPayRules(), state.payRules ?? null, "Фикс. суммы не загрузились, считаю по встроенной таблице:"),
       keep(Api.getPersonalRates(), state.personalRates ?? [], "Личные ставки не загрузились:"),
+      keep(Api.getPaySettings(), state.paySettings ?? null, "Общие ставки не загрузились, считаю по значениям по умолчанию:"),
       Api.getShiftsForMonth(year, month),
       admin ? Api.getShiftOverlaps(year, month) : [],
       fetchNextShifts(),
@@ -161,7 +162,7 @@ const App = (() => {
       keep(Api.getWishes(wishMonthKey()), state.wishes, "Пожелания не загрузились:"),
       keep(Api.getNotificationSettings(), state.notif, "Настройки уведомлений не загрузились:"),
     ]);
-    return { pvz, payRules, personalRates, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
+    return { pvz, payRules, personalRates, paySettings, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
       myRequests, requests, wishEnabled, wishes, notif };
   }
 
@@ -517,6 +518,7 @@ const App = (() => {
     firstShiftDate: (id) => state.shifts.filter((s) => s.employee_id === id).map((s) => s.shift_date).sort()[0],
     fixedRules: (pvzId) => (state.payRules ? state.payRules.filter((r) => r.pvz_id === pvzId) : null),
     personalRules: (empId, pvzId) => (state.personalRates || []).filter((r) => r.employee_id === empId && r.pvz_id === pvzId),
+    paySettings: () => state.paySettings,
   };
   const shiftAmount = (shift, pvz) => Pay.shiftAmount(shift, pvz, payCtx);
   const inPayPeriod = Pay.inPeriod;
@@ -2986,23 +2988,62 @@ const App = (() => {
 
     const wbEl = document.getElementById("pvzTagRowWb");
     const ozonEl = document.getElementById("pvzTagRowOzon");
+    renderPaySettingsCard();
     if (wbEl) wbEl.innerHTML = wbList.map(pvzItemHtml).join("") || `<div class="center-msg" style="padding:10px 0; font-size:11px;">Нет ПВЗ</div>`;
     if (ozonEl) ozonEl.innerHTML = ozonList.map(pvzItemHtml).join("") || `<div class="center-msg" style="padding:10px 0; font-size:11px;">Нет ПВЗ</div>`;
     refreshIcons();
   }
 
   // ---------------- ТАРИФЫ ПВЗ ----------------
-  function openPvzRateModal(pvzId) {
+  const monthStartStr = () => ShiftClock.today().slice(0, 8) + "01";
+
+  // Общие ставки (pay_settings): краткая карточка в «Управлении ПВЗ» и окно правки с историей по датам.
+  // Форма и проверки общие с админкой: js/pay-editor.js
+  function renderPaySettingsCard() {
+    const el = document.getElementById("paySettingsRow");
+    if (!el) return;
+    const cur = Pay.settingsOn(state.paySettings, ShiftClock.today());
+    el.innerHTML = `<div class="pay-settings-card">
+      <div><div class="ps-title">Общие ставки</div>
+        <div class="ps-sum">${escapeHtml(PayEditor.summary(cur))}</div></div>
+      ${state.paySettings ? `<button type="button" onclick="App.openPaySettingsModal()" title="Изменить ставки"><i data-lucide="pencil"></i></button>` : ""}
+    </div>`;
+  }
+
+  async function openPaySettingsModal() {
+    try { state.paySettings = await Api.getPaySettings(); } catch (e) { return toast("🚫 Не загрузились общие ставки: " + (e.message || e)); }
+    const cur = Pay.settingsOn(state.paySettings, ShiftClock.today());
+    openModal("Общие ставки", PayEditor.settingsHtml(state.paySettings, cur, monthStartStr()), async () => {
+      const plan = PayEditor.planSettings(PayEditor.readSettings(document.getElementById("modalBox")), state.paySettings);
+      if (plan.error) return toast(plan.error);
+      if (!plan.ops.length) return closeModal(); // ничего не менялось
+      try {
+        await PayEditor.applySettings(plan.ops, Api);
+        state.paySettings = await Api.getPaySettings();
+        toast("✅ Ставки сохранены");
+        renderAll();
+        closeModal();
+      } catch (e) {
+        state.paySettings = await Api.getPaySettings().catch(() => state.paySettings);
+        toast("🚫 " + (e.message || e));
+      }
+    });
+  }
+
+  async function openPvzRateModal(pvzId) {
     const pvz = state.pvz.find((p) => p.id === pvzId);
     if (!pvz) return;
     const startVal = (pvz.default_start_time || "09:00").slice(0, 5);
     const endVal = (pvz.default_end_time || "21:00").slice(0, 5);
+    // правила могли поменять в админке, пока приложение было открыто
+    try { state.payRules = await Api.getPayRules(); } catch (e) { console.warn("Фикс. суммы не обновились:", e); }
+    const cur = Pay.settingsOn(state.paySettings, ShiftClock.today());
 
     openModal(`Тариф: ${pvz.name}`, `
       ${formSection("Оплата", "wallet", `
         <div class="form-hint">
-          Полная смена (от открытия до закрытия) — фиксированная сумма. Любая другая смена: часы × 250 ₽/ч, если началась до 17:00, и × 200 ₽/ч, если с 17:00 (ставки общие для всех ПВЗ).
-          Стажёры: полная смена 2700 ₽ (не больше суммы ПВЗ), остальные смены по 200 ₽/ч.
+          Полная смена (от открытия до закрытия) — фиксированная сумма. Любая другая смена: часы × ${cur.rate_early} ₽/ч, если началась до ${cur.late_from}:00, и × ${cur.rate_late} ₽/ч, если с ${cur.late_from}:00 (общие ставки, меняются в «Управлении ПВЗ»).
+          Стажёры: полная смена ${cur.trainee_full} ₽ (не больше суммы ПВЗ), остальные смены по ${cur.trainee_hourly} ₽/ч.
         </div>
         <label>Полная смена, ₽</label>
         <input type="number" id="f_full_pay" min="0" value="${Number(pvz.full_shift_pay || 0)}">`)}
@@ -3011,6 +3052,7 @@ const App = (() => {
           <div><label>Открытие</label><input type="time" id="f_dstart" value="${startVal}"></div>
           <div><label>Закрытие</label><input type="time" id="f_dend" value="${endVal}"></div>
         </div>`)}
+      ${state.payRules ? formSection("Фиксированные суммы", "banknote", PayEditor.fixedHtml(state.payRules.filter((r) => r.pvz_id === pvz.id), monthStartStr())) : ""}
       ${pvz.marketplace === "wb" ? formSection("Wildberries", "package", `
         <label>ID ПВЗ в WB (из файла приёмки)</label>
         <input type="text" id="f_wb_id" inputmode="numeric" placeholder="например, 50211720" value="${escapeHtml(pvz.wb_id || "")}">`) : ""}
@@ -3029,15 +3071,23 @@ const App = (() => {
         if (wb && state.pvz.some((p) => p.id !== pvz.id && String(p.wb_id || "").trim() === wb)) return toast("Такой ID WB уже указан у другого ПВЗ");
         if ("wb_id" in pvz || wb) fields.wb_id = wb || null;
       }
+      // фикс. суммы проверяем до записи, чтобы не сохранить половину
+      const plan = state.payRules ? PayEditor.planFixed(PayEditor.readFixed(document.getElementById("modalBox")), pvz.id) : { ops: [] };
+      if (plan.error) return toast(plan.error);
       try {
         await Api.updatePvz(pvz.id, fields);
+        if (plan.ops.length) await PayEditor.applyFixed(plan.ops, Api);
         toast("✅ Тариф обновлён");
         state.pvz = await Api.getPvzList();
+        state.payRules = await Api.getPayRules().catch(() => state.payRules);
         renderManagement();
         renderCalendar();
         renderProfile();
         closeModal();
-      } catch (e) { toast("🚫 " + e.message); }
+      } catch (e) {
+        state.payRules = await Api.getPayRules().catch(() => state.payRules);
+        toast(/duplicate|unique/i.test(e.message || "") ? "🚫 Такое правило (промежуток и дата) уже есть" : "🚫 " + (e.message || e));
+      }
     });
   }
 
@@ -4061,6 +4111,7 @@ const App = (() => {
     openEmployeeScheduleModal, grantAccess, openChat, openEmpCard, pickCardDay, goToEmployee, _timePreset, showCardNext, showCardToday, openShiftInCalendar, clearSpot,
     heroSlide, pickMiniDay, changeAvatar, _pickAvatar, _pickTelegramPhoto, openAvatarFrameModal, _pickFrameColor, saveNotificationSettings,
     openPvzRateModal,
+    openPaySettingsModal,
     openBonusFineModal, deleteBonusFine, openAllowanceModal, deleteAllowanceConfirm, openAddPvzModal, deletePvzConfirm, bulkFreeMonthConfirm,
     openSyncModal, _syncRunNow, _syncAdd, _syncToggle, _syncDelete, openImportModal, _importPick, _importSetPvz, _importSetEmp, _importApply,
     exportData, setDataPeriod, setPayPeriod,

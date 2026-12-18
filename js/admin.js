@@ -185,9 +185,13 @@ const Admin = (() => {
     try { S.personalRates = await Api.getPersonalRates(); }
     catch (e) { console.warn("Личные ставки не загрузились:", e); S.personalRates = []; }
   }
+  async function loadPaySettings() {
+    try { S.paySettings = await Api.getPaySettings(); }
+    catch (e) { console.warn("Общие ставки не загрузились, считаю по значениям по умолчанию:", e); S.paySettings = null; }
+  }
   async function loadAll() {
     S.pvz = await Api.getPvzList();
-    await Promise.all([loadPayRules(), loadPersonalRates()]);
+    await Promise.all([loadPayRules(), loadPersonalRates(), loadPaySettings()]);
     if (!S.pvz.find((p) => p.id === S.pvzId)) S.pvzId = S.pvz[0]?.id || null;
     S.employees = await Api.getEmployees();
     await Promise.all([loadShifts(), loadRequests()]);

@@ -78,6 +78,29 @@ eq(Pay.shiftAmount(sh("tr", "2026-11-20", "09:00", "15:00"), turgWB, { ...withPe
 eq(Pay.shiftAmount(nov, turgWB, { ...ctx, fixedRules: () => null }), 1600, "правила не загрузились (null): запасной FIXED_PAY");
 eq(Pay.shiftAmount(oct, turgWB, { ...ctx, fixedRules: () => null }), 1500, "запасной FIXED_PAY тоже не действует до 01.11");
 
+// общие ставки из БД (ctx.paySettings): история по датам
+const st = (valid_from, rate_early, rate_late, late_from, trainee_full = 2700, trainee_hourly = 200) => ({ valid_from, rate_early, rate_late, late_from, trainee_full, trainee_hourly });
+const withSt = (list) => ({ ...ctx, paySettings: () => list });
+const baseSt = st("2000-01-01", 250, 200, 17), raiseSt = st("2026-12-01", 300, 220, 18, 3000, 250);
+const amountSt = (s, list, pvz = noFixed) => Pay.shiftAmount(s, pvz, withSt(list));
+const day4 = sh("boss", "2026-11-20", "09:00", "13:00"), dec4 = sh("boss", "2026-12-05", "09:00", "13:00");
+eq(amountSt(day4, [baseSt]), 1000, "ставки из БД = прежние: 4 ч × 250");
+eq(amountSt(day4, null), 1000, "ставки не загрузились (null): по умолчанию");
+eq(amountSt(day4, []), 1000, "записей нет: по умолчанию");
+eq(amountSt(day4, [baseSt, raiseSt]), 1000, "новая ставка до своей даты не действует");
+eq(amountSt(dec4, [baseSt, raiseSt]), 1200, "с 01.12 новая ставка: 4 ч × 300");
+eq(amountSt(dec4, [raiseSt, baseSt]), 1200, "порядок записей не важен");
+eq(amountSt(sh("boss", "2026-12-01", "09:00", "13:00"), [baseSt, raiseSt]), 1200, "valid_from включительно");
+eq(amountSt(sh("boss", "2026-12-05", "17:00", "21:00"), [baseSt, raiseSt]), 1200, "порог 18: смена с 17:00 ещё по дневной ставке 300");
+eq(amountSt(sh("boss", "2026-12-05", "18:00", "21:00"), [baseSt, raiseSt]), 660, "с 18:00 вечерняя ставка 220");
+eq(amountSt(day4, [raiseSt]), 1000, "до самой ранней записи — значения по умолчанию");
+eq(amountSt(dec4, [st("2026-12-01", "300", "220", "18", "3000", "250")]), 1200, "числа из БД строками");
+eq(amountSt(sh("boss", "2026-12-05", "09:00", "10:00", { duration_minutes: 120 }), [baseSt, raiseSt]), 600, "смена на 2 ч по новой ставке");
+eq(amountSt(sh("tr", "2026-12-05", "09:00", "15:00"), [baseSt, raiseSt]), 1500, "стажёр: 6 ч × 250 по новой ставке стажёра");
+eq(amountSt(sh("tr", "2026-12-05", "09:00", "21:00"), [baseSt, raiseSt]), 3000, "стажёр: полная смена по новой сумме");
+eq(amountSt(sh("tr", "2026-12-05", "09:00", "21:00"), [baseSt, raiseSt], { ...noFixed, full_shift_pay: 2800 }), 2800, "стажёр: не больше суммы ПВЗ и при новой ставке");
+eq(Pay.settingsOn(null, "2026-12-05").rate_early, 250, "settingsOn: нет списка");
+
 // периоды
 eq(Pay.inPeriod("2026-11-15", "first"), true, "15-е в первой половине");
 eq(Pay.inPeriod("2026-11-16", "first"), false, "16-е не в первой");
@@ -107,5 +130,16 @@ assert.deepStrictEqual(rates.slice(1).map(Number), [250, 200, 17], "ставки
 const tr = grab(/TRAINEE_FULL = (\d+), TRAINEE_HOURLY = (\d+);/, "ставки стажёра");
 assert.deepStrictEqual(tr.slice(1).map(Number), [2700, 200], "ставки стажёра в send-monthly-report разошлись с js/pay.js"); n++;
 assert.strictEqual(grab(/FIXED_PAY_FROM = "([^"]+)"/, "FIXED_PAY_FROM")[1], Pay.FIXED_PAY_FROM, "FIXED_PAY_FROM разошёлся"); n++;
+
+assert.ok(grab(/const DEFAULT_SETTINGS = \{ rate_early: RATE_EARLY, rate_late: RATE_LATE, late_from: RATE_LATE_FROM \/ 60, trainee_full: TRAINEE_FULL, trainee_hourly: TRAINEE_HOURLY \};/, "DEFAULT_SETTINGS")); n++;
+// settingsOn в edge-функции: убираем типы TypeScript и сравниваем поведение с Pay.settingsOn на наборе случаев
+const settingsSrc = grab(/function settingsOn\([\s\S]*?\n}\n/, "settingsOn")[0]
+  .replace("(list: any[] | null, dateStr: string)", "(list, dateStr)").replace("let best: any = null;", "let best = null;").replace("(v: any, d: number)", "(v, d)");
+const edgeSettingsOn = new Function("DEFAULT_SETTINGS", `${settingsSrc}\nreturn settingsOn;`)(Pay.DEFAULT_SETTINGS);
+for (const list of [null, [], [baseSt], [baseSt, raiseSt], [raiseSt, baseSt], [raiseSt], [st("2026-12-01", "300", "220", "18", "3000", "250")], [{ valid_from: "2026-12-01", rate_early: null }]]) {
+  for (const date of ["2026-01-01", "2026-11-30", "2026-12-01", "2027-03-15"]) {
+    assert.deepStrictEqual(edgeSettingsOn(list, date), Pay.settingsOn(list, date), `settingsOn в send-monthly-report разошёлся с js/pay.js (${JSON.stringify(list)}, ${date})`); n++;
+  }
+}
 
 console.log(`OK: ${n} проверок`);

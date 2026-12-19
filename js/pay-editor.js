@@ -21,7 +21,6 @@ const PayEditor = (() => {
   const isNum = (v) => v !== "" && v !== null && v !== undefined && !isNaN(Number(v));
 
   const ROW = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0";
-  const HINT = "font-size:12px;opacity:.7;margin-bottom:8px";
 
   // Свои стили, чтобы одна и та же форма одинаково выглядела в мини-приложении и в админке.
   // Чекбокс «удалить» спрятан, вместо него кнопка-чип: глобальные стили полей модалки (ширина, рамка, тень в фокусе)
@@ -30,18 +29,22 @@ const PayEditor = (() => {
     .pe-card{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:8px 0;padding:10px 12px;border:1px solid var(--border,var(--line,#e6e8ee));border-radius:14px}
     .pe-card.pe-gone{opacity:.55}
     .pe-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
-    .pe-head b{font-size:15px}
+    .pe-head b{font-size:15px;color:var(--text,var(--ink,inherit))}
+    .pe-hint{margin:0 0 8px;font-size:12px;line-height:1.45;color:var(--text-secondary,var(--mut,#6b7280))}
+    .pe-h{margin:14px 0 6px;color:var(--text,var(--ink,inherit))}
     .pe-f{display:flex;flex-direction:column;gap:4px;min-width:0}
-    .pe-cap{font-size:11px;line-height:1.2;color:var(--text-secondary,var(--mut,#6b7280))}
+    .pe-cap{font-size:11px;line-height:1.2;text-transform:none;letter-spacing:0;font-weight:400;color:var(--text-secondary,var(--mut,#6b7280))}
     .pe-card input[type=number],.pe-card input[type=date],.pe-card input[type=time]{width:100%;min-width:0;box-sizing:border-box;margin:0}
-    .pe-del{position:relative;display:inline-flex;flex-shrink:0;margin:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;text-transform:none;letter-spacing:0;font-weight:600}
-    .pe-card .pe-del input{position:absolute;opacity:0;width:0;height:0;min-height:0;margin:0;padding:0;border:0;box-shadow:none;pointer-events:none}
-    .pe-del span{padding:5px 12px;border-radius:999px;border:1px solid var(--border,var(--line,#e6e8ee));font-size:12px;color:var(--text-secondary,var(--mut,#6b7280));user-select:none}
-    .pe-del .pe-on{display:none}
-    .pe-del input:checked ~ .pe-off{display:none}
-    .pe-del input:checked ~ .pe-on{display:inline-block;color:#ff3b30;border-color:#ff3b30;background:rgba(255,59,48,.12)}
-    .pe-del input:focus-visible ~ span{outline:2px solid #ff3b30;outline-offset:1px}
+    .pe-card .pe-del{position:relative;display:inline-flex;flex-shrink:0;width:auto;margin:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:inherit}
+    .pe-card .pe-del input.pe-cb{position:absolute;opacity:0;width:0;height:0;min-height:0;margin:0;padding:0;border:0;box-shadow:none;pointer-events:none}
+    .pe-card .pe-del span{padding:5px 12px;border-radius:999px;border:1px solid var(--border,var(--line,#e6e8ee));font-size:12px;color:var(--text-secondary,var(--mut,#6b7280));user-select:none}
+    .pe-card .pe-del .pe-on{display:none}
+    .pe-card .pe-del input:checked ~ .pe-off{display:none}
+    .pe-card .pe-del input:checked ~ .pe-on{display:inline-block;color:#ff3b30;border-color:#ff3b30;background:rgba(255,59,48,.12)}
+    .pe-card .pe-del input:focus-visible ~ span{outline:2px solid #ff3b30;outline-offset:1px}
     .pe-new{margin-top:6px}
+    .pe-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+    .pe-grid input{width:100%;min-width:0;box-sizing:border-box;margin:0}
   `;
   function ensureStyle() {
     if (typeof document === "undefined" || document.getElementById("pe-style")) return;
@@ -55,7 +58,7 @@ const PayEditor = (() => {
       e.target.closest(".pe-card").classList.toggle("pe-gone", e.target.checked);
     });
   }
-  const delChip = () => `<label class="pe-del"><input type="checkbox" data-f="del"><span class="pe-off">Удалить</span><span class="pe-on">Удалится при сохранении</span></label>`;
+  const delChip = () => `<label class="pe-del"><input type="checkbox" class="pe-cb" data-f="del"><span class="pe-off">Удалить</span><span class="pe-on">Удалится при сохранении</span></label>`;
 
   // ======================= ФИКС. СУММЫ ПВЗ =======================
 
@@ -66,15 +69,15 @@ const PayEditor = (() => {
         <div class="pe-head"><b>${hhmm(r.start_time)}–${hhmm(r.end_time)}</b>${delChip()}</div>
         <div class="pe-f"><span class="pe-cap">Сумма, ₽</span><input type="number" min="0" step="50" inputmode="numeric" data-f="amount" value="${Number(r.amount)}" aria-label="Сумма, ₽"></div>
         <div class="pe-f"><span class="pe-cap">Действует с</span><input type="date" data-f="from" value="${dateOnly(r.valid_from)}" aria-label="Действует с"></div></div>`;
-    return `<div style="${HINT}">Смена ровно с «начала» до «конца» оплачивается этой суммой (кроме стажёров). Правило действует для смен с даты «с».
+    return `<div class="pe-hint">Смена ровно с «начала» до «конца» оплачивается этой суммой (кроме стажёров). Правило действует для смен с даты «с».
         Новая сумма только для будущих смен: добавь такой же промежуток с новой датой, старую запись не трогай. Изменение суммы в существующей строке пересчитает и прошлые смены.
         Всё применится только после «Сохранить».</div>
-      ${rules.map(row).join("") || `<div style="${HINT}">Правил нет</div>`}
-      <h4 style="margin:14px 0 6px">Добавить правило</h4>
+      ${rules.map(row).join("") || `<div class="pe-hint">Правил нет</div>`}
+      <h4 class="pe-h">Добавить правило</h4>
       <div class="pe-card pe-new">
         <div class="pe-f"><span class="pe-cap">Начало</span><input type="time" id="pe_s" aria-label="Начало"></div>
         <div class="pe-f"><span class="pe-cap">Конец</span><input type="time" id="pe_e" aria-label="Конец"></div>
-        <div class="pe-f"><span class="pe-cap">Сумма, ₽</span><input type="number" id="pe_a" min="0" step="50" inputmode="numeric" placeholder="например, 1500"></div>
+        <div class="pe-f"><span class="pe-cap">Сумма, ₽</span><input type="number" id="pe_a" min="0" step="50" inputmode="numeric" placeholder="1500"></div>
         <div class="pe-f"><span class="pe-cap">Действует с</span><input type="date" id="pe_v" value="${esc(monthStart)}"></div></div>`;
   }
 
@@ -139,13 +142,17 @@ const PayEditor = (() => {
     const hist = sorted.map((r) => `<div class="pe-card pe-srow" style="grid-template-columns:1fr" data-sid="${esc(r.id)}">
         <div class="pe-head"><b>с ${dateOnly(r.valid_from) <= "2000-01-01" ? "самого начала" : ruDate(r.valid_from)}</b>${r === first ? "" : delChip()}</div>
         <span class="pe-cap">${esc(summary(PayLib.settingsOn([r], "9999-12-31")))}</span></div>`).join("");
-    const num = (id, label, val, extra = "") => `<div style="flex:1;min-width:130px"><label>${label}</label><input type="number" id="${id}" min="0" ${extra} value="${val}"></div>`;
-    return `<div style="${HINT}">Ставки меняются только для смен с выбранной даты, прошлые месяцы не пересчитываются. Эти ставки действуют для всех ПВЗ, кроме смен с фиксированной суммой («Тариф» ПВЗ) и ручной суммы.</div>
-      <div style="${ROW}">${num("ps_early", "До вечернего часа, ₽/ч", cur.rate_early, 'step="10"')}${num("ps_late", "С вечернего часа, ₽/ч", cur.rate_late, 'step="10"')}</div>
-      <div style="${ROW}">${num("ps_from", "Вечерняя ставка с (час, 0–23)", cur.late_from, 'step="1" max="23"')}</div>
-      <div style="${ROW}">${num("ps_tfull", "Стажёр: полная смена, ₽", cur.trainee_full, 'step="50"')}${num("ps_thour", "Стажёр: остальное, ₽/ч", cur.trainee_hourly, 'step="10"')}</div>
-      <div style="${ROW}"><div style="flex:1;min-width:130px"><label>Действуют с</label><input type="date" id="ps_date" value="${esc(monthStart)}"></div></div>
-      <h4 style="margin:14px 0 6px">История</h4>${hist || `<div style="${HINT}">Записей нет</div>`}`;
+    const num = (id, label, val, extra = "") => `<div class="pe-f"><span class="pe-cap">${label}</span><input type="number" id="${id}" min="0" inputmode="numeric" ${extra} value="${val}" aria-label="${label}"></div>`;
+    return `<div class="pe-hint">Ставки меняются только для смен с выбранной даты, прошлые месяцы не пересчитываются. Эти ставки действуют для всех ПВЗ, кроме смен с фиксированной суммой («Тариф» ПВЗ) и ручной суммы. Всё применится только после «Сохранить».</div>
+      <div class="pe-grid">
+        ${num("ps_early", "До вечернего часа, ₽/ч", cur.rate_early, 'step="10"')}
+        ${num("ps_late", "С вечернего часа, ₽/ч", cur.rate_late, 'step="10"')}
+        ${num("ps_tfull", "Стажёр: полная смена, ₽", cur.trainee_full, 'step="50"')}
+        ${num("ps_thour", "Стажёр: остальное, ₽/ч", cur.trainee_hourly, 'step="10"')}
+        ${num("ps_from", "Вечерний час (0–23)", cur.late_from, 'step="1" max="23"')}
+        <div class="pe-f"><span class="pe-cap">Действуют с</span><input type="date" id="ps_date" value="${esc(monthStart)}" aria-label="Действуют с"></div>
+      </div>
+      <h4 class="pe-h">История</h4>${hist || `<div class="pe-hint">Записей нет</div>`}`;
   }
 
   function readSettings(root) {

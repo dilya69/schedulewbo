@@ -387,7 +387,7 @@ const Admin = (() => {
     m.classList.add("on"); $("app").classList.add("pan");
     m.scrollTop = 0;
     if (onOk) $("mok").onclick = async () => { if ((await onOk()) !== false) closeModal(); };
-    const f = m.querySelector("input,select,textarea");
+    const f = m.querySelector("input:not(.pe-cb),select,textarea");
     if (f) f.focus();
   }
   function closeModal() { S.attOpen = false; const m = $("modal"); m.classList.remove("on"); m.innerHTML = ""; $("app").classList.remove("pan"); }

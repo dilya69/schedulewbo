@@ -23,23 +23,59 @@ const PayEditor = (() => {
   const ROW = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0";
   const HINT = "font-size:12px;opacity:.7;margin-bottom:8px";
 
+  // Свои стили, чтобы одна и та же форма одинаково выглядела в мини-приложении и в админке.
+  // Чекбокс «удалить» спрятан, вместо него кнопка-чип: глобальные стили полей модалки (ширина, рамка, тень в фокусе)
+  // на него не действуют, поэтому после снятия галки рамка не остаётся.
+  const CSS = `
+    .pe-card{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:8px 0;padding:10px 12px;border:1px solid var(--border,var(--line,#e6e8ee));border-radius:14px}
+    .pe-card.pe-gone{opacity:.55}
+    .pe-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+    .pe-head b{font-size:15px}
+    .pe-f{display:flex;flex-direction:column;gap:4px;min-width:0}
+    .pe-cap{font-size:11px;line-height:1.2;color:var(--text-secondary,var(--mut,#6b7280))}
+    .pe-card input[type=number],.pe-card input[type=date],.pe-card input[type=time]{width:100%;min-width:0;box-sizing:border-box;margin:0}
+    .pe-del{position:relative;display:inline-flex;flex-shrink:0;margin:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;text-transform:none;letter-spacing:0;font-weight:600}
+    .pe-card .pe-del input{position:absolute;opacity:0;width:0;height:0;min-height:0;margin:0;padding:0;border:0;box-shadow:none;pointer-events:none}
+    .pe-del span{padding:5px 12px;border-radius:999px;border:1px solid var(--border,var(--line,#e6e8ee));font-size:12px;color:var(--text-secondary,var(--mut,#6b7280));user-select:none}
+    .pe-del .pe-on{display:none}
+    .pe-del input:checked ~ .pe-off{display:none}
+    .pe-del input:checked ~ .pe-on{display:inline-block;color:#ff3b30;border-color:#ff3b30;background:rgba(255,59,48,.12)}
+    .pe-del input:focus-visible ~ span{outline:2px solid #ff3b30;outline-offset:1px}
+    .pe-new{margin-top:6px}
+  `;
+  function ensureStyle() {
+    if (typeof document === "undefined" || document.getElementById("pe-style")) return;
+    const el = document.createElement("style");
+    el.id = "pe-style";
+    el.textContent = CSS;
+    document.head.appendChild(el);
+    // подсветка карточки при отметке «удалить» (без :has: в старых WebView его может не быть); один слушатель на весь документ
+    document.addEventListener("change", (e) => {
+      if (!e.target.matches?.('.pe-card [data-f="del"]')) return;
+      e.target.closest(".pe-card").classList.toggle("pe-gone", e.target.checked);
+    });
+  }
+  const delChip = () => `<label class="pe-del"><input type="checkbox" data-f="del"><span class="pe-off">Удалить</span><span class="pe-on">Удалится при сохранении</span></label>`;
+
   // ======================= ФИКС. СУММЫ ПВЗ =======================
 
   // rules — правила одного ПВЗ (rate_type = fixed), monthStart — дата по умолчанию для нового правила
   function fixedHtml(rules, monthStart) {
-    const row = (r) => `<div class="pe-row" style="${ROW}" data-rid="${esc(r.id)}" data-s="${hhmm(r.start_time)}" data-e="${hhmm(r.end_time)}" data-amount="${Number(r.amount)}" data-from="${dateOnly(r.valid_from)}">
-        <b style="min-width:92px">${hhmm(r.start_time)}–${hhmm(r.end_time)}</b>
-        <input type="number" min="0" step="50" data-f="amount" value="${Number(r.amount)}" style="width:92px" aria-label="Сумма, ₽">
-        <span style="opacity:.7">с</span><input type="date" data-f="from" value="${dateOnly(r.valid_from)}" aria-label="Действует с">
-        <label style="white-space:nowrap"><input type="checkbox" data-f="del"> удалить</label></div>`;
+    ensureStyle();
+    const row = (r) => `<div class="pe-card pe-row" data-rid="${esc(r.id)}" data-s="${hhmm(r.start_time)}" data-e="${hhmm(r.end_time)}" data-amount="${Number(r.amount)}" data-from="${dateOnly(r.valid_from)}">
+        <div class="pe-head"><b>${hhmm(r.start_time)}–${hhmm(r.end_time)}</b>${delChip()}</div>
+        <div class="pe-f"><span class="pe-cap">Сумма, ₽</span><input type="number" min="0" step="50" inputmode="numeric" data-f="amount" value="${Number(r.amount)}" aria-label="Сумма, ₽"></div>
+        <div class="pe-f"><span class="pe-cap">Действует с</span><input type="date" data-f="from" value="${dateOnly(r.valid_from)}" aria-label="Действует с"></div></div>`;
     return `<div style="${HINT}">Смена ровно с «начала» до «конца» оплачивается этой суммой (кроме стажёров). Правило действует для смен с даты «с».
-        Новая сумма только для будущих смен: добавь такой же промежуток с новой датой, старую запись не трогай. Изменение суммы в существующей строке пересчитает и прошлые смены.</div>
+        Новая сумма только для будущих смен: добавь такой же промежуток с новой датой, старую запись не трогай. Изменение суммы в существующей строке пересчитает и прошлые смены.
+        Всё применится только после «Сохранить».</div>
       ${rules.map(row).join("") || `<div style="${HINT}">Правил нет</div>`}
       <h4 style="margin:14px 0 6px">Добавить правило</h4>
-      <div style="${ROW}">
-        <input type="time" id="pe_s" aria-label="Начало"> — <input type="time" id="pe_e" aria-label="Конец">
-        <input type="number" id="pe_a" min="0" step="50" placeholder="Сумма, ₽" style="width:110px">
-        <span style="opacity:.7">с</span><input type="date" id="pe_v" value="${esc(monthStart)}"></div>`;
+      <div class="pe-card pe-new">
+        <div class="pe-f"><span class="pe-cap">Начало</span><input type="time" id="pe_s" aria-label="Начало"></div>
+        <div class="pe-f"><span class="pe-cap">Конец</span><input type="time" id="pe_e" aria-label="Конец"></div>
+        <div class="pe-f"><span class="pe-cap">Сумма, ₽</span><input type="number" id="pe_a" min="0" step="50" inputmode="numeric" placeholder="например, 1500"></div>
+        <div class="pe-f"><span class="pe-cap">Действует с</span><input type="date" id="pe_v" value="${esc(monthStart)}"></div></div>`;
   }
 
   // Читает форму фикс. сумм из DOM (root — контейнер модалки) в простые данные для planFixed
@@ -99,9 +135,10 @@ const PayEditor = (() => {
   function settingsHtml(list, cur, monthStart) {
     const sorted = [...list].sort((a, b) => dateOnly(a.valid_from).localeCompare(dateOnly(b.valid_from)));
     const first = sorted[0];
-    const hist = sorted.map((r) => `<div class="pe-srow" style="${ROW}" data-sid="${esc(r.id)}">
-        <span style="flex:1;min-width:160px"><b>с ${dateOnly(r.valid_from) <= "2000-01-01" ? "самого начала" : ruDate(r.valid_from)}</b><br><span style="opacity:.7;font-size:12px">${esc(summary(PayLib.settingsOn([r], "9999-12-31")))}</span></span>
-        ${r === first ? "" : `<label style="white-space:nowrap"><input type="checkbox" data-f="del"> удалить</label>`}</div>`).join("");
+    ensureStyle();
+    const hist = sorted.map((r) => `<div class="pe-card pe-srow" style="grid-template-columns:1fr" data-sid="${esc(r.id)}">
+        <div class="pe-head"><b>с ${dateOnly(r.valid_from) <= "2000-01-01" ? "самого начала" : ruDate(r.valid_from)}</b>${r === first ? "" : delChip()}</div>
+        <span class="pe-cap">${esc(summary(PayLib.settingsOn([r], "9999-12-31")))}</span></div>`).join("");
     const num = (id, label, val, extra = "") => `<div style="flex:1;min-width:130px"><label>${label}</label><input type="number" id="${id}" min="0" ${extra} value="${val}"></div>`;
     return `<div style="${HINT}">Ставки меняются только для смен с выбранной даты, прошлые месяцы не пересчитываются. Эти ставки действуют для всех ПВЗ, кроме смен с фиксированной суммой («Тариф» ПВЗ) и ручной суммы.</div>
       <div style="${ROW}">${num("ps_early", "До вечернего часа, ₽/ч", cur.rate_early, 'step="10"')}${num("ps_late", "С вечернего часа, ₽/ч", cur.rate_late, 'step="10"')}</div>

@@ -29,7 +29,8 @@ const PayEditor = (() => {
     .pe-card{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:8px 0;padding:10px 12px;border:1px solid var(--border,var(--line,#e6e8ee));border-radius:14px}
     .pe-card.pe-gone{opacity:.55}
     .pe-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
-    .pe-head b{font-size:15px;color:var(--text,var(--ink,inherit))}
+    .pe-head b{font-size:15px;white-space:nowrap;color:var(--text,var(--ink,inherit))}
+    .pe-sub{grid-column:1/-1;margin-top:-4px;font-size:12px;color:var(--text-secondary,var(--mut,#6b7280))}
     .pe-hint{margin:0 0 8px;font-size:12px;line-height:1.45;color:var(--text-secondary,var(--mut,#6b7280))}
     .pe-h{margin:14px 0 6px;color:var(--text,var(--ink,inherit))}
     .pe-f{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -43,6 +44,14 @@ const PayEditor = (() => {
     .pe-card .pe-del input:checked ~ .pe-on{display:inline-block;color:#ff3b30;border-color:#ff3b30;background:rgba(255,59,48,.12)}
     .pe-card .pe-del input:focus-visible ~ span{outline:2px solid #ff3b30;outline-offset:1px}
     .pe-new{margin-top:6px}
+    .pe-det{margin:0}
+    .pe-det>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--border,var(--line,#e6e8ee));border-radius:14px;cursor:pointer;list-style:none;font-size:14px;font-weight:700;color:var(--text,var(--ink,inherit));-webkit-tap-highlight-color:transparent}
+    .pe-det>summary::-webkit-details-marker{display:none}
+    .pe-det>summary::after{content:"▾";font-size:12px;color:var(--text-secondary,var(--mut,#6b7280));transition:transform .15s}
+    .pe-det[open]>summary::after{transform:rotate(180deg)}
+    .pe-det>.pe-body{padding-top:10px}
+    .pe-new .pe-wide{grid-column:1/-1}
+    .pe-new select{width:100%;min-width:0;box-sizing:border-box;margin:0}
     .pe-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
     .pe-grid input{width:100%;min-width:0;box-sizing:border-box;margin:0}
   `;
@@ -58,7 +67,7 @@ const PayEditor = (() => {
       e.target.closest(".pe-card").classList.toggle("pe-gone", e.target.checked);
     });
   }
-  const delChip = () => `<label class="pe-del"><input type="checkbox" class="pe-cb" data-f="del"><span class="pe-off">Удалить</span><span class="pe-on">Удалится при сохранении</span></label>`;
+  const delChip = () => `<label class="pe-del"><input type="checkbox" class="pe-cb" data-f="del"><span class="pe-off">Удалить</span><span class="pe-on">Будет удалено</span></label>`;
 
   // ======================= ФИКС. СУММЫ ПВЗ =======================
 
@@ -94,29 +103,35 @@ const PayEditor = (() => {
     };
   }
 
-  // form → { ops } или { error }. Порядок операций: сначала удаления, потом правки, потом новое правило
-  // (чтобы освободившийся промежуток и дата не упирались в уникальный индекс).
-  function planFixed(form, pvzId) {
+  // Общий план для списка правил (фикс. суммы ПВЗ и личные ставки сотрудника): form → { ops } или { error }.
+  // Порядок операций: сначала удаления, потом правки, потом новое правило (чтобы освободившийся промежуток и дата
+  // не упирались в уникальный индекс). keyOf — что считается одним и тем же правилом (у личных ещё и ПВЗ).
+  function planRules(form, keyOf, buildRule) {
     const dels = [], upds = [], adds = [], taken = new Set();
     for (const r of form.rows) {
       if (r.del) { dels.push({ kind: "delete", id: r.id }); continue; }
       const amount = Number(r.amount);
       if (!isNum(r.amount) || !(amount >= 0)) return { error: "Укажи сумму (0 или больше)" };
       if (!validDate(r.from)) return { error: "Укажи дату «с»" };
-      const key = `${r.s}|${r.e}|${r.from}`;
+      const key = keyOf(r.pvz, r.s, r.e, r.from);
       if (taken.has(key)) return { error: `Правило ${r.s}–${r.e} с ${ruDate(r.from)} встречается дважды` };
       taken.add(key);
       if (amount !== r.origAmount || r.from !== r.origFrom) upds.push({ kind: "update", id: r.id, fields: { amount, valid_from: r.from } });
     }
-    const { s, e, a, v } = form.add;
+    const { s, e, a, v, pvz } = form.add;
     if (s || e || a !== "") {
+      if (buildRule.needPvz && !pvz) return { error: "Выбери ПВЗ для нового правила" };
       if (!s || !e || s >= e) return { error: "У нового правила конец должен быть позже начала" };
       if (!isNum(a) || !(Number(a) >= 0)) return { error: "Укажи сумму нового правила" };
       if (!validDate(v)) return { error: "Укажи дату «с» нового правила" };
-      if (taken.has(`${hhmm(s)}|${hhmm(e)}|${v}`)) return { error: "Такое правило (промежуток и дата) уже есть" };
-      adds.push({ kind: "add", rule: { pvz_id: pvzId, start_time: s, end_time: e, amount: Number(a), label: `${hourLabel(s)}–${hourLabel(e)}`, valid_from: v } });
+      if (taken.has(keyOf(pvz, hhmm(s), hhmm(e), v))) return { error: buildRule.needPvz ? "Такое правило (ПВЗ, промежуток и дата) уже есть" : "Такое правило (промежуток и дата) уже есть" };
+      adds.push({ kind: "add", rule: buildRule({ pvz, start_time: s, end_time: e, amount: Number(a), label: `${hourLabel(s)}–${hourLabel(e)}`, valid_from: v }) });
     }
     return { ops: [...dels, ...upds, ...adds] };
+  }
+
+  function planFixed(form, pvzId) {
+    return planRules(form, (_p, s, e, from) => `${s}|${e}|${from}`, (r) => ({ pvz_id: pvzId, start_time: r.start_time, end_time: r.end_time, amount: r.amount, label: r.label, valid_from: r.valid_from }));
   }
 
   async function applyFixed(ops, Api) {
@@ -124,6 +139,62 @@ const PayEditor = (() => {
       if (op.kind === "delete") await Api.deletePayRule(op.id);
       else if (op.kind === "update") await Api.updatePayRule(op.id, op.fields);
       else if (op.kind === "add") await Api.addPayRule(op.rule);
+    }
+  }
+
+  // ======================= ЛИЧНЫЕ СТАВКИ СОТРУДНИКА =======================
+  // Таблица employee_pay_rules: «этот сотрудник на этом ПВЗ за смену ровно с А до Б получает N ₽ начиная с даты».
+  // Сильнее общего правила ПВЗ на тот же промежуток; стажёров не касается (см. js/pay.js). Блок живёт внутри формы
+  // правки сотрудника (только у админов) и сохраняется вместе с ней.
+
+  // rules — личные правила этого сотрудника, pvzList — ПВЗ для выбора, monthStart — дата по умолчанию
+  function personalHtml(rules, pvzList, monthStart) {
+    ensureStyle();
+    const name = (id) => esc((pvzList.find((p) => p.id === id) || {}).name || "ПВЗ");
+    const row = (r) => `<div class="pe-card pe-prow" data-rid="${esc(r.id)}" data-pvz="${esc(r.pvz_id)}" data-s="${hhmm(r.start_time)}" data-e="${hhmm(r.end_time)}" data-amount="${Number(r.amount)}" data-from="${dateOnly(r.valid_from)}">
+        <div class="pe-head"><b>${hhmm(r.start_time)}–${hhmm(r.end_time)}</b>${delChip()}</div>
+        <div class="pe-sub">${name(r.pvz_id)}</div>
+        <div class="pe-f"><span class="pe-cap">Сумма, ₽</span><input type="number" min="0" step="50" inputmode="numeric" data-f="amount" value="${Number(r.amount)}" aria-label="Сумма, ₽"></div>
+        <div class="pe-f"><span class="pe-cap">Действует с</span><input type="date" data-f="from" value="${dateOnly(r.valid_from)}" aria-label="Действует с"></div></div>`;
+    const opts = pvzList.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+    return `<details class="pe-det"${rules.length ? " open" : ""}><summary>${rules.length ? `Настроено: ${rules.length}` : "Не настроены"}</summary><div class="pe-body">
+      <div class="pe-hint">Если у сотрудника своя сумма за смену на каком-то ПВЗ: смена ровно с «начала» до «конца» оплачивается ей вместо общей суммы ПВЗ.
+        Сотруднику это не показывается, он видит только итог. Не действует, пока он стажёр. Новая сумма только для будущих смен: добавь такой же промежуток с новой датой, старую запись не трогай.
+        Применится вместе с «Сохранить» этой формы.</div>
+      ${rules.map(row).join("") || `<div class="pe-hint">Личных ставок нет</div>`}
+      <h4 class="pe-h">Добавить личную ставку</h4>
+      <div class="pe-card pe-new">
+        <div class="pe-f pe-wide"><span class="pe-cap">ПВЗ</span><select id="pp_pvz" aria-label="ПВЗ"><option value="">Выбери ПВЗ</option>${opts}</select></div>
+        <div class="pe-f"><span class="pe-cap">Начало</span><input type="time" id="pp_s" aria-label="Начало"></div>
+        <div class="pe-f"><span class="pe-cap">Конец</span><input type="time" id="pp_e" aria-label="Конец"></div>
+        <div class="pe-f"><span class="pe-cap">Сумма, ₽</span><input type="number" id="pp_a" min="0" step="50" inputmode="numeric" placeholder="2500"></div>
+        <div class="pe-f"><span class="pe-cap">Действует с</span><input type="date" id="pp_v" value="${esc(monthStart)}"></div></div>
+      </div></details>`;
+  }
+
+  function readPersonal(root) {
+    const v = (id) => root.querySelector("#" + id)?.value || "";
+    return {
+      rows: [...root.querySelectorAll(".pe-prow[data-rid]")].map((el) => {
+        const q = (f) => el.querySelector(`[data-f="${f}"]`);
+        return { id: el.dataset.rid, pvz: el.dataset.pvz, s: el.dataset.s, e: el.dataset.e, amount: q("amount").value, from: q("from").value,
+          del: q("del").checked, origAmount: Number(el.dataset.amount), origFrom: el.dataset.from };
+      }),
+      add: { pvz: v("pp_pvz"), s: v("pp_s"), e: v("pp_e"), a: v("pp_a"), v: v("pp_v") },
+    };
+  }
+
+  function planPersonal(form, employeeId) {
+    const build = (r) => ({ employee_id: employeeId, pvz_id: r.pvz, start_time: r.start_time, end_time: r.end_time, amount: r.amount, label: r.label, valid_from: r.valid_from });
+    build.needPvz = true;
+    return planRules(form, (pvz, s, e, from) => `${pvz}|${s}|${e}|${from}`, build);
+  }
+
+  async function applyPersonal(ops, Api) {
+    for (const op of ops) {
+      if (op.kind === "delete") await Api.deletePersonalRate(op.id);
+      else if (op.kind === "update") await Api.updatePersonalRate(op.id, op.fields);
+      else if (op.kind === "add") await Api.addPersonalRate(op.rule);
     }
   }
 
@@ -197,7 +268,7 @@ const PayEditor = (() => {
     }
   }
 
-  return { fixedHtml, readFixed, planFixed, applyFixed, settingsHtml, readSettings, planSettings, applySettings, summary, hhmm, dateOnly, validDate };
+  return { fixedHtml, readFixed, planFixed, applyFixed, personalHtml, readPersonal, planPersonal, applyPersonal, settingsHtml, readSettings, planSettings, applySettings, summary, hhmm, dateOnly, validDate };
 })();
 
 if (typeof module !== "undefined") module.exports = PayEditor;

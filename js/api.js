@@ -191,6 +191,19 @@ const Api = (() => {
     if (error) throw error;
     return data;
   }
+  // Личные ставки: пишут только админы (RLS employee_pay_rules)
+  async function addPersonalRate(rule) {
+    const { error } = await client.from("employee_pay_rules").insert(rule);
+    if (error) throw error;
+  }
+  async function updatePersonalRate(id, fields) {
+    const { error } = await client.from("employee_pay_rules").update(fields).eq("id", id);
+    if (error) throw error;
+  }
+  async function deletePersonalRate(id) {
+    const { error } = await client.from("employee_pay_rules").delete().eq("id", id);
+    if (error) throw error;
+  }
   async function addPayRule(rule) {
     const { error } = await client.from("pvz_pay_rules").insert({ ...rule, rate_type: "fixed" });
     if (error) throw error;
@@ -745,7 +758,7 @@ const Api = (() => {
     getShiftsForMonth, getShiftOverlaps, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,
-    getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getPersonalRates, getAcceptance, upsertAcceptance, setAcceptanceStatus, setAcceptanceShares, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,
+    getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getPersonalRates, addPersonalRate, updatePersonalRate, deletePersonalRate, getAcceptance, upsertAcceptance, setAcceptanceStatus, setAcceptanceShares, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,
     getNotificationSettings, saveNotificationSettings,
     getWishMonth, setWishMonthEnabled, getWishes, saveMyWish, deleteWish, deleteAllWishes,
   };

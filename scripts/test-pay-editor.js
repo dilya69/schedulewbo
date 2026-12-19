@@ -87,4 +87,42 @@ const readS = Editor.readSettings(fakeRoot(".pe-srow", [fakeRow({ sid: "next" },
   { ps_early: { value: "300" }, ps_late: { value: "220" }, ps_from: { value: "18" }, ps_tfull: { value: "3000" }, ps_thour: { value: "250" }, ps_date: { value: "2026-12-01" } }));
 eq(readS, { early: "300", late: "220", from: "18", tfull: "3000", thour: "250", date: "2026-12-01", del: ["next"] }, "readSettings: поля и отмеченные на удаление");
 
+// ---------- личные ставки сотрудника ----------
+const prow = (id, pvz, s, e, amount, from, extra = {}) => ({ id, pvz, s, e, amount: String(amount), from, del: false, origAmount: Number(amount), origFrom: from, ...extra });
+const padd = (pvz, s, e, a, v = "2026-12-01") => ({ pvz, s, e, a, v });
+const pp = (rows, add = { pvz: "", s: "", e: "", a: "", v: "2026-12-01" }) => Editor.planPersonal({ rows, add }, "emp1");
+const p1 = prow("p1", "pvzA", "09:00", "17:00", 2500, "2026-11-01"), p2 = prow("p2", "pvzB", "09:00", "17:00", 2500, "2026-11-01");
+
+eq(pp([p1, p2]), { ops: [] }, "личные: ничего не менялось");
+eq(pp([{ ...p1, amount: "2700" }, p2]), { ops: [{ kind: "update", id: "p1", fields: { amount: 2700, valid_from: "2026-11-01" } }] }, "личные: сумма изменена");
+eq(pp([p1, { ...p2, del: true }]), { ops: [{ kind: "delete", id: "p2" }] }, "личные: удаление");
+eq(pp([p1], padd("pvzC", "15:00", "21:00", "1900")).ops, [{ kind: "add", rule: { employee_id: "emp1", pvz_id: "pvzC", start_time: "15:00", end_time: "21:00", amount: 1900, label: "15–21", valid_from: "2026-12-01" } }], "личные: новое правило с сотрудником и ПВЗ");
+eq(pp([p1], padd("", "15:00", "21:00", "1900")).error, "Выбери ПВЗ для нового правила", "личные: без ПВЗ нельзя");
+eq(pp([p1], padd("pvzA", "09:00", "17:00", "2600", "2026-11-01")).error, "Такое правило (ПВЗ, промежуток и дата) уже есть", "личные: дубль на том же ПВЗ");
+eq(pp([p1], padd("pvzB", "09:00", "17:00", "2600", "2026-11-01")).ops.length, 1, "личные: тот же промежуток на другом ПВЗ — можно");
+eq(pp([p1], padd("pvzA", "09:00", "17:00", "2600", "2026-12-01")).ops.length, 1, "личные: тот же ПВЗ и промежуток с новой датой = новая версия");
+eq(pp([p1, { ...p2, pvz: "pvzA" }]).error, "Правило 09:00–17:00 с 01.11.2026 встречается дважды", "личные: правка создаёт дубль");
+eq(pp([{ ...p1, del: true }], padd("pvzA", "09:00", "17:00", "2600", "2026-11-01")).ops.map((o) => o.kind), ["delete", "add"], "личные: удалить и добавить на ту же дату");
+eq(pp([p1], padd("pvzA", "17:00", "09:00", "100")).error, "У нового правила конец должен быть позже начала", "личные: конец раньше начала");
+eq(pp([{ ...p1, amount: "" }]).error, "Укажи сумму (0 или больше)", "личные: пустая сумма");
+eq(pp([], undefined), { ops: [] }, "личные: пустая форма (у начальников блока нет)");
+// фикс. суммы ПВЗ не затронуты рефакторингом: ошибка дубля прежняя, без слова «ПВЗ»
+eq(plan([a], add("09:00", "15:00", "1800", "2026-11-01")).error, "Такое правило (промежуток и дата) уже есть", "фикс.: текст ошибки дубля прежний");
+
+// чтение формы личных ставок (на заглушках DOM)
+const readP = Editor.readPersonal(fakeRoot(".pe-prow", [fakeRow({ rid: "p1", pvz: "pvzA", s: "09:00", e: "17:00", amount: "2500", from: "2026-11-01" },
+  { amount: { value: "2600" }, from: { value: "2026-11-01" }, del: { checked: false } })], { pp_pvz: { value: "pvzB" }, pp_s: { value: "15:00" }, pp_e: { value: "21:00" }, pp_a: { value: "1900" }, pp_v: { value: "2026-12-01" } }));
+eq(readP, { rows: [{ id: "p1", pvz: "pvzA", s: "09:00", e: "17:00", amount: "2600", from: "2026-11-01", del: false, origAmount: 2500, origFrom: "2026-11-01" }], add: { pvz: "pvzB", s: "15:00", e: "21:00", a: "1900", v: "2026-12-01" } }, "readPersonal: строки и новое правило");
+eq(Editor.planPersonal(readP, "e").ops.map((o) => o.kind), ["update", "add"], "readPersonal → planPersonal");
+
+// разметка
+const pvzs = [{ id: "pvzA", name: "Некрасовский WB" }, { id: "pvzB", name: 'Тургенева <b>"Ozon"' }];
+const phtml = Editor.personalHtml([{ id: "p1", pvz_id: "pvzA", start_time: "09:00:00", end_time: "17:00:00", amount: 2500, valid_from: "2026-11-01" }], pvzs, "2026-12-01");
+assert.ok(phtml.includes('data-rid="p1"') && phtml.includes('data-pvz="pvzA"') && phtml.includes("09:00–17:00") && phtml.includes("Некрасовский WB"), "personalHtml: строка и название ПВЗ"); n++;
+assert.ok(phtml.includes('<details class="pe-det" open>') && phtml.includes("Настроено: 1"), "personalHtml: раскрыт, когда ставки есть"); n++;
+assert.ok(phtml.includes('id="pp_pvz"') && phtml.includes('<option value="pvzA">Некрасовский WB</option>') && phtml.includes('id="pp_v" value="2026-12-01"'), "personalHtml: форма нового правила"); n++;
+assert.ok(!phtml.includes('<b>"Ozon"') && phtml.includes("&lt;b&gt;&quot;Ozon&quot;"), "personalHtml: названия ПВЗ экранируются"); n++;
+assert.ok(!Editor.personalHtml([], pvzs, "2026-12-01").includes(" open>"), "personalHtml: без ставок блок свёрнут"); n++;
+assert.ok(Editor.personalHtml([], pvzs, "2026-12-01").includes("Личных ставок нет") && Editor.personalHtml([], pvzs, "2026-12-01").includes("Не настроены"), "personalHtml: пустой список"); n++;
+
 console.log(`OK: ${n} проверок`);

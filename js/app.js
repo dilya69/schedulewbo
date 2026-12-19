@@ -2261,7 +2261,7 @@ const App = (() => {
     });
   }
 
-  function openEditEmployeeModal(id) {
+  async function openEditEmployeeModal(id) {
     const emp = state.employees.find((e) => e.id === id);
     if (!emp) return;
     const phoneField = (isBoss(emp) || isYana(emp))
@@ -2270,6 +2270,9 @@ const App = (() => {
     const pvzAll = (state.pvz || []).filter((p) => p.is_active !== false);
     const camScope = emp.help_pvz_ids?.length ? emp.help_pvz_ids : pvzAll.map((p) => p.id);
     const camBox = `<div id="f_cam_pvz" style="display:${emp.camera_access ? "" : "none"}"><label>На каких ПВЗ звать (камеры)</label>${pvzAll.map((p) => `<label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:13px;margin:4px 0;cursor:pointer"><input type="checkbox" class="f_campvz" value="${p.id}" style="width:auto;margin:0" ${camScope.includes(p.id) ? "checked" : ""}> ${escapeHtml(p.name)}</label>`).join("")}</div>`;
+    // личные ставки: свежие из базы (их могли поменять в другом окне); у начальников зарплаты нет
+    try { state.personalRates = await Api.getPersonalRates(); } catch (e) { console.warn("Личные ставки не загрузились:", e); }
+    const ratesBox = isBoss(emp) ? "" : formSection("Личные ставки", "wallet", PayEditor.personalHtml((state.personalRates || []).filter((r) => r.employee_id === id), pvzAll, monthStartStr()));
     openModal(`Редактировать: ${fullName(emp)}`, `
       ${formSection("Основное", "user", `
         <label>Имя в календаре (коротко)</label><input type="text" id="f_name" value="${escapeHtml(emp.full_name)}">
@@ -2291,6 +2294,7 @@ const App = (() => {
         <label>Доступ к камерам (бот зовёт по /помогите)</label>
         <select id="f_camera" onchange="document.getElementById('f_cam_pvz').style.display=this.value==='true'?'':'none'"><option value="false" ${!emp.camera_access ? "selected" : ""}>Нет</option><option value="true" ${emp.camera_access ? "selected" : ""}>Да</option></select>
         ${camBox}`)}
+      ${ratesBox}
     `, async () => {
       const newName = document.getElementById("f_name").value.trim();
       const newUsername = document.getElementById("f_username").value.trim().replace(/^@/, "");
@@ -2324,6 +2328,9 @@ const App = (() => {
         if (!ids.length) return toast("Выберите хотя бы один ПВЗ для камер");
         help_pvz_ids = ids.length === pvzAll.length ? null : ids;
       }
+      // личные ставки проверяем до записи, чтобы не сохранить сотрудника наполовину
+      const pplan = isBoss(emp) ? { ops: [] } : PayEditor.planPersonal(PayEditor.readPersonal(document.getElementById("modalBox")), id);
+      if (pplan.error) return toast(pplan.error);
       const fields = {
         full_name: newName,
         real_name: document.getElementById("f_realname").value.trim() || null,
@@ -2339,12 +2346,16 @@ const App = (() => {
       if (phoneEl) fields.phone = phoneEl.value.trim() || null;
       try {
         await Api.updateEmployee(id, fields);
+        if (pplan.ops.length) { await PayEditor.applyPersonal(pplan.ops, Api); state.personalRates = await Api.getPersonalRates(); }
         toast("✅ Изменения сохранены");
         state.employees = await Api.getEmployees();
-        renderEmployees();
-        renderManagement();
+        if (pplan.ops.length) renderAll(); // суммы смен этого сотрудника поменялись
+        else { renderEmployees(); renderManagement(); }
         closeModal();
-      } catch (e) { toast("🚫 " + e.message); }
+      } catch (e) {
+        state.personalRates = await Api.getPersonalRates().catch(() => state.personalRates);
+        toast(/duplicate|unique/i.test(e.message || "") ? "🚫 Такая личная ставка (ПВЗ, промежуток и дата) уже есть" : "🚫 " + (e.message || e));
+      }
     });
   }
 

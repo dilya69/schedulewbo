@@ -188,7 +188,7 @@ const App = (() => {
     || !!document.activeElement?.matches("input:not([type=file]), textarea, select");
 
   async function refreshOnReturn() {
-    if (document.hidden || state.demo || !loaded || refreshing || userBusy() || Date.now() - loaded.at < STALE_MS) return;
+    if (document.hidden || state.demo || state.tour || !loaded || refreshing || userBusy() || Date.now() - loaded.at < STALE_MS) return;
     refreshing = true;
     const before = `${taps}|${state.year}|${state.month}`;
     try {
@@ -4108,7 +4108,59 @@ const App = (() => {
     if (e.target.id === "confirmOverlay") askDone?.(false);
   });
 
+  // ---------------- ТУТОРИАЛ: ПЕСОЧНИЦА ----------------
+  // js/tour.js подменяет данные демо-набором и заглушает Api, а здесь только подменяется состояние
+  // приложения и возвращается обратно. Настоящие данные лежат в tourSaved и не теряются.
+  const TOUR_KEYS = ["demo", "employee", "isAdminView", "pvz", "shifts", "employees", "requests", "myRequests", "next", "overlaps",
+    "bonusesFines", "allowances", "acceptance", "wishEnabled", "wishes", "wishOpen", "market", "year", "month", "calFolded", "accStaged"];
+  let tourSaved = null;
+
+  function tourInfo() {
+    return { ready: !!state.employee, admin: !!state.employee?.is_admin, active: !!state.tour };
+  }
+
+  async function tourEnter(pack) {
+    if (tourSaved || !state.employee) return false;
+    tourSaved = {};
+    TOUR_KEYS.forEach((k) => { tourSaved[k] = state[k]; });
+    tourSaved.badgeHidden = document.getElementById("headerBadge")?.classList.contains("hidden");
+    closeModal();
+    state.tour = true;
+    state.demo = false;
+    state.next = { list: [], mates: [] };
+    state.calFolded = {};
+    state.accStaged = null;
+    state.wishOpen = false;
+    Object.assign(state, pack);
+    const badge = document.getElementById("headerBadge");
+    if (badge) badge.classList.toggle("hidden", !state.employee.is_admin);
+    updateAdminBadge();
+    applyAdminClass();
+    await loadNextShifts();
+    renderAll();
+    switchTab("tab1");
+    return true;
+  }
+
+  function tourExit() {
+    if (!tourSaved) return;
+    const saved = tourSaved;
+    tourSaved = null;
+    closeModal();
+    TOUR_KEYS.forEach((k) => { state[k] = saved[k]; });
+    delete state.tour;
+    document.getElementById("headerBadge")?.classList.toggle("hidden", !!saved.badgeHidden);
+    updateAdminBadge();
+    applyAdminClass();
+    updateMonthLabel();
+    switchTab("tab1");
+    renderAll();
+    // тихо подтягиваем свежие данные: пока шёл туториал, график мог поменяться
+    reloadAll().catch((e) => console.warn("Обновление после туториала не удалось:", e));
+  }
+
   return {
+    tourInfo, tourEnter, tourExit,
     init, switchTab, toggleAdmin, updateAdminBadge, changeMonth, switchMarket,
     setTheme, openThemePickerModal,
     toggleCollapsible, toggleTodaySummary, toggleCalCard, openClashesModal,

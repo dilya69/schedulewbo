@@ -111,8 +111,10 @@ const Tour = (() => {
   let realApi = null;
 
   function installApi(demo) {
-    realApi = {};
-    Object.keys(Api).forEach((k) => { realApi[k] = Api[k]; });
+    if (!realApi) {
+      realApi = {};
+      Object.keys(Api).forEach((k) => { realApi[k] = Api[k]; });
+    }
     // по умолчанию: чтение отдаёт пустой список, любая запись молча «успешна», настоящая база не трогается
     Object.keys(realApi).forEach((k) => {
       if (KEEP_REAL.has(k)) return;
@@ -198,110 +200,114 @@ const Tour = (() => {
     realApi = null;
   }
 
+  const stats = { resyncs: 0 }; // сколько раз тур сам пересобирал экран (для проверок)
+
   // ---------------- СЦЕНАРИИ ----------------
   // find: селектор или функция, возвращающая элемент (ждём, пока он появится)
   // click: шаг засчитывается нажатием на подсвеченное; иначе кнопка «Далее»
   // until: после нажатия ждём, пока выполнится условие (например, закроется шторка)
   // optional: если элемента нет, шаг тихо пропускается
   const modalOpen = () => !!$("#modalOverlay.show");
-  const tabActive = (id) => () => !!$(`#${id}.active`);
+  const modalClosed = () => !modalOpen();
+  const tabActive = (id) => { const f = () => !!$(`#${id}.active`); f.tab = id; return f; };
   const nav = (tab) => `#bottomNav .nav-item[data-tab="${tab}"]`;
   const cell = (pvzId, date) => `.pc-day[data-pvz="${pvzId}"][data-date="${date}"]`;
 
   const SCENARIOS = {
     employee: (d) => [
-      { title: "Добро пожаловать", next: "Поехали",
-        text: "Покажу, как пользоваться приложением. Нужное будет подсвечено, остальное затемнено. Нажимай на подсвеченное, как в настоящем. Всё, что сделаешь в туториале, никуда не сохранится. Закрыть можно крестиком справа сверху." },
-      { find: "#tab1 .month-nav", title: "Месяц",
-        text: "Здесь выбранный месяц. Стрелками листай вперёд и назад, чтобы посмотреть график на другие даты." },
-      { find: "#marketSwitcher", title: "WB и OZON",
-        text: "У каждого маркетплейса свои пункты выдачи. Переключай, чтобы увидеть нужные." },
-      { find: ".pc-sh.mine", title: "Твои смены",
-        text: "В календаре видно, кто и когда работает. Смены с твоим именем подсвечены цветом." },
-      { find: cell("demo-pvz-1", d.dStr(d.dayM)), click: true, title: "Кто работает в этот день",
-        text: "Нажми на день с твоей сменой, чтобы увидеть, кто ещё в этот день на пункте выдачи.", until: modalOpen },
-      { find: "#modalBox .day-shift-row", title: "Список смен дня",
-        text: "Тут все, кто работает в этот день. Нажми на имя, чтобы открыть карточку человека, а значок сообщения напишет ему в Telegram." },
-      { find: "#modalBox .btn-cancel", click: true, title: "Закрой окно",
-        text: "Окна закрываются кнопкой «Закрыть» или свайпом вниз.", until: () => !modalOpen() },
+      { title: "Туториал", next: "Начать",
+        text: "Покажу основное. Ничего из сделанного здесь не сохраняется. Крестик справа сверху закрывает туториал." },
+      { find: "#tab1 .month-nav", title: "Месяц", text: "Стрелками листается месяц." },
+      { find: "#marketSwitcher", title: "WB и OZON", text: "Пункты выдачи разделены по маркетплейсам." },
+      { find: ".pc-sh.mine", title: "Твои смены", text: "Смены с твоим именем подсвечены." },
+      { find: cell("demo-pvz-1", d.dStr(d.dayM)), click: true, title: "Кто работает в день",
+        text: "Нажми на день, чтобы увидеть всех на пункте выдачи.", until: modalOpen },
+      { find: "#modalBox .day-shift-row", title: "Смены дня",
+        text: "Имя открывает карточку человека, значок сообщения пишет ему в Telegram." },
+      { find: "#modalBox .btn-cancel", click: true, title: "Закрыть окно", text: "Окна закрываются кнопкой или свайпом вниз.", until: modalClosed },
       { find: `${cell("demo-pvz-2", d.dStr(d.dayA))} .pc-free`, click: true, title: "Свободная смена",
-        text: "Плашка с плюсом означает, что на смену ещё никто не записан. Нажми на неё, чтобы откликнуться.", until: modalOpen },
-      { find: "#modalBox .pay-type-toggle", title: "Как откликнуться",
-        text: "Можно взять полную смену или выбрать своё время, например только вечер. Администратор увидит, на какое время ты готов выйти." },
-      { find: "#modalConfirmBtn", click: true, title: "Отправь отклик",
-        text: "Нажми «Сохранить»: отклик уйдёт администратору. В туториале он никуда не отправляется.", until: () => !modalOpen() },
-      { find: `${cell("demo-pvz-2", d.dStr(d.dayA))} .pc-wait`, title: "Отклик отправлен",
-        text: "Плашка сменилась на «отклик»: заявка ждёт решения администратора. Одобрят, и смена появится у тебя, а в Telegram придёт сообщение." },
-      { find: nav("tab2"), click: true, title: "Вкладка «Смены»", text: "Открой вкладку «Смены».", until: tabActive("tab2") },
+        text: "Плюс значит, что на смену никто не записан. Нажми, чтобы откликнуться.", until: modalOpen },
+      { find: "#modalBox .pay-type-toggle", title: "Время отклика",
+        text: "Можно взять полную смену или указать своё время, например только вечер." },
+      { find: "#modalConfirmBtn", click: true, title: "Отклик", text: "Заявка уйдёт администратору.", until: modalClosed },
+      { find: `${cell("demo-pvz-2", d.dStr(d.dayA))} .pc-wait`, title: "Ждёт решения",
+        text: "После одобрения смена появится у тебя, а в Telegram придёт сообщение." },
+      { find: nav("tab2"), click: true, title: "Смены", text: "Все твои смены в одном месте.", until: tabActive("tab2") },
       { find: "#myShiftsContainer", title: "Мои смены",
-        text: "Здесь все твои смены за месяц и отправленные заявки. Нажми на смену, и календарь покажет её на нужном дне." },
-      { find: "#nextShift", optional: true, title: "Ближайшая смена",
-        text: "Карточка сверху показывает, когда твоя ближайшая смена и с кем ты в ней работаешь." },
-      { find: nav("tab3"), click: true, title: "Вкладка «Сотрудники»", text: "Теперь загляни к коллегам.", until: tabActive("tab3") },
-      { find: "#searchInput", title: "Поиск коллег",
-        text: "Ищи по имени или @username. Нажми на человека в списке, и откроется карточка с его сменами." },
-      { find: nav("tab4"), click: true, title: "Вкладка «Профиль»", text: "Последняя вкладка.", until: tabActive("tab4") },
-      { find: ".profile-total", title: "Доход за месяц",
-        text: "Приложение считает заработок по твоим сменам, бонусам и штрафам. Сумма за месяц внизу." },
+        text: "Смены за месяц и отправленные заявки. Нажатие на смену открывает её в календаре." },
+      { find: "#nextShift", optional: true, title: "Ближайшая смена", text: "Когда она и с кем ты работаешь." },
+      { find: nav("tab3"), click: true, title: "Сотрудники", text: "Коллеги.", until: tabActive("tab3") },
+      { find: "#searchInput", title: "Поиск", text: "По имени или @username. В карточке человека видны его смены." },
+      { find: nav("tab4"), click: true, title: "Профиль", text: "Твои данные и настройки.", until: tabActive("tab4") },
+      { find: ".profile-total", title: "Доход", text: "Заработок по сменам, бонусам и штрафам. Итог за месяц внизу." },
       { find: ".notification-settings", title: "Напоминания",
-        text: "Выбери, за сколько часов напоминать о смене и в какое время присылать список смен на день." },
-      { find: ".hero-tools", title: "Тема и рамка", text: "Здесь меняется оформление приложения: тема и рамка аватара." },
-      { title: "Готово", next: "Завершить",
-        text: "Теперь ты знаешь, как найти свои смены и откликнуться на свободные. Туториал всегда можно пройти снова: Профиль → Туториал." },
+        text: "За сколько напоминать о смене и во сколько присылать список смен на день." },
+      { find: ".hero-tools", title: "Оформление", text: "Тема приложения и рамка аватара." },
+      { title: "Готово", next: "Завершить", text: "Туториал можно пройти снова: Профиль → Туториал." },
     ],
 
     admin: (d) => [
-      { title: "Туториал для админов", next: "Поехали",
-        text: "Покажу, как собирать график, разбирать заявки и следить за деньгами. Нажимай на подсвеченное, остальное затемнено. Ничего из сделанного здесь не сохранится. Закрыть можно крестиком справа сверху." },
+      { title: "Туториал для админов", next: "Начать",
+        text: "График, заявки, сотрудники и деньги. Ничего из сделанного здесь не сохраняется. Крестик справа сверху закрывает туториал." },
       { find: "#headerBadge", title: "Режим админа",
-        text: "Эта метка показывает, что ты в режиме админа. Нажатие переключает на вид обычного сотрудника и обратно, удобно проверять, как график видят остальные." },
+        text: "Переключает между видом админа и обычного сотрудника, так можно проверить, как график видят остальные." },
       { find: `.pc-card[data-pvz="demo-pvz-1"] .pc-stats`, title: "Итоги по ПВЗ",
-        text: "Над календарём каждого пункта выдачи: сколько смен в месяце и на какую сумму. Внизу карточки полоска показывает, сколько дней закрыто людьми." },
+        text: "Сколько смен в месяце и на какую сумму. Полоска внизу карточки показывает, сколько дней закрыто людьми." },
       { find: `${cell("demo-pvz-2", d.dStr(d.dayA))} .pc-wait`, click: true, title: "Есть отклики",
-        text: "Оранжевая плашка «отклик» значит, что на свободную смену откликнулись. Нажми на неё.", until: modalOpen },
-      { find: "#modalBox .request-card", title: "Список откликов",
-        text: "Отклики по порядку: кто откликнулся раньше, тот выше. Видно, на какое время человек готов выйти. Тут же можно принять, отклонить или поправить время." },
-      { find: "#modalBox .request-card .approve", click: true, title: "Принять отклик",
-        text: "Зелёная галочка закрепляет смену за сотрудником. Крестик отклоняет, карандаш даёт поправить время перед принятием. Нажми на галочку.", until: () => !modalOpen() },
+        text: "Оранжевая плашка: на свободную смену откликнулись.", until: modalOpen },
+      { find: "#modalBox .request-card", title: "Отклики",
+        text: "Кто откликнулся раньше, тот выше. Видно, на какое время человек готов выйти." },
+      { find: "#modalBox .request-card .approve", click: true, title: "Принять",
+        text: "Галочка закрепляет смену за сотрудником, крестик отклоняет, карандаш даёт поправить время.", until: modalClosed },
       { find: `${cell("demo-pvz-2", d.dStr(d.dayA))} .pc-sh`, title: "Смена закрыта",
-        text: "На смене теперь имя сотрудника. Остальные отклики на неё закрылись сами, а человеку уйдёт уведомление." },
+        text: "Остальные отклики на неё закрылись сами, сотруднику ушло уведомление." },
       { find: cell("demo-pvz-2", d.dStr(d.dayG)), click: true, title: "День без смен",
-        text: "Дни, на которые смен ещё нет, подсвечены: это дыры в графике. Нажми на такой день, чтобы добавить смену.", until: modalOpen },
-      { find: "#modalBox .add-shift-btn", click: true, title: "Добавить смену", text: "Нажми «Добавить смену».", until: () => !!$("#empPickerList") },
+        text: "Дни без смен подсвечены, это дыры в графике. Нажми, чтобы добавить смену.", until: modalOpen },
+      { find: "#modalBox .add-shift-btn", click: true, title: "Новая смена", text: "Добавление смены.", until: () => !!$("#empPickerList") },
       { find: "#empPickerList .emp-picker-item:not([data-always])", click: true, title: "Кого назначить",
-        text: "Выбери сотрудника из списка. Если оставить «Свободно», на смену смогут откликнуться сами.", until: () => !!$("#f_emp_hidden")?.value },
-      { find: "#modalBox .time-chips", title: "Время смены",
-        text: "Быстрые кнопки подставляют типичное время, а поля ниже позволяют указать своё. Ставка за смену считается сама, её можно поправить вручную." },
-      { find: "#modalConfirmBtn", click: true, title: "Сохрани смену", text: "Нажми «Сохранить».", until: () => !!$("#dayShiftsList") },
-      { find: "#dayShiftsList", title: "Смена добавлена",
-        text: "В списке смен дня появилась новая. Нажми на неё, чтобы изменить, а корзина справа удаляет смену." },
-      { find: "#modalBox .btn-cancel", click: true, title: "Закрой окно", text: "Закрой окно кнопкой «Закрыть».", until: () => !modalOpen() },
-      { find: nav("tab2"), click: true, title: "Вкладка «Смены»",
-        text: "Откликов может быть много, и вся очередь собрана на вкладке «Смены». Цифра на значке показывает, сколько заявок ждёт.", until: tabActive("tab2") },
-      { find: "#tab2 .collapsible-header", click: true, title: "Заявки на смены", text: "Открой блок «Заявки на смены».",
+        text: "С пунктом «Свободно» на смену смогут откликнуться сами.", until: () => !!$("#f_emp_hidden")?.value },
+      { find: "#modalBox .time-chips", title: "Время",
+        text: "Кнопки подставляют типичное время, поля ниже принимают своё. Ставка считается сама, её можно поправить." },
+      { find: "#modalConfirmBtn", click: true, title: "Сохранить", text: "Смена появится в графике.", until: () => !!$("#dayShiftsList") },
+      { find: "#dayShiftsList", title: "Смены дня", text: "Нажатие на смену открывает её для правки, корзина удаляет." },
+      { find: "#modalBox .btn-cancel", click: true, title: "Закрыть окно", text: "Закрой окно.", until: modalClosed },
+      { find: nav("tab2"), click: true, title: "Смены",
+        text: "Цифра на значке показывает, сколько заявок ждёт решения.", until: tabActive("tab2") },
+      { find: "#tab2 .collapsible-header", click: true, title: "Заявки на смены", text: "Вся очередь откликов в одном месте.",
         until: () => !!$("#requestsBlock") && !$("#requestsBlock").classList.contains("collapsed") },
       { find: "#requestsContainer .request-card", title: "Разбор без календаря",
-        text: "Заявки можно принимать и отклонять прямо здесь. Кнопка «Отклонить все» очищает весь список разом." },
-      { find: nav("tab3"), click: true, title: "Вкладка «Сотрудники»", text: "Дальше сотрудники.", until: tabActive("tab3") },
-      { find: 'button[onclick="App.openAddEmployeeModal()"]', title: "Добавить сотрудника",
-        text: "Новичка добавляют по имени и @username. Когда человек откроет бота, он привяжется к записи сам. В карточке сотрудника можно править ставки, должность и доступы." },
-      { find: nav("tab5"), click: true, title: "Вкладка «Управление»", text: "Здесь деньги и настройки.", until: tabActive("tab5") },
-      { find: "#tab5 .finance-summary", title: "Фонд оплаты труда",
-        text: "Сколько всего уйдёт на зарплаты за выбранный месяц по всем сменам." },
-      { find: '#tab5 .collapsible-header[onclick*="financeBlock"]', title: "Зарплата и бонусы",
-        text: "Внутри зарплата по каждому сотруднику, бонусы и штрафы, тикеты, приёмка WB и кнопка рассылки «Сверка смен»." },
+        text: "Заявки принимаются и отклоняются прямо здесь. «Отклонить все» очищает список." },
+      { find: nav("tab3"), click: true, title: "Сотрудники", text: "Люди и доступы.", until: tabActive("tab3") },
+      { find: 'button[onclick="App.openAddEmployeeModal()"]', title: "Новый сотрудник",
+        text: "Добавляется по имени и @username, к записи он привяжется сам, когда откроет бота. Ставки, должность и доступы правятся в карточке." },
+      { find: nav("tab5"), click: true, title: "Управление", text: "Деньги и настройки.", until: tabActive("tab5") },
+      { find: "#tab5 .finance-summary", title: "Фонд оплаты труда", text: "Сумма зарплат за месяц по всем сменам." },
+      { find: '#tab5 .collapsible-header[onclick*="financeBlock"]', title: "Зарплата",
+        text: "Зарплата по сотрудникам, бонусы и штрафы, тикеты, приёмка WB и рассылка «Сверка смен»." },
       { find: '#tab5 button[onclick*="bulkFreeMonthConfirm"]', title: "Освободить месяц",
-        text: "Одной кнопкой делает все смены месяца свободными, чтобы сотрудники сами выбрали, что взять." },
+        text: "Делает все смены месяца свободными, чтобы сотрудники выбрали сами." },
       { find: '#tab5 button[onclick*="openImportModal"]', title: "Импорт графика",
-        text: "Загрузи график из Excel: приложение разберёт смены, покажет, что изменится, и применит после твоего подтверждения." },
+        text: "График из Excel: перед применением показывается, что изменится." },
       { find: '#tab5 button[onclick*="openSyncModal"]', title: "Автоимпорт",
-        text: "Можно дать ссылку на таблицу с графиком, и приложение само будет подтягивать изменения каждые 30 минут." },
+        text: "По ссылке на таблицу график подтягивается сам раз в 30 минут." },
       { find: '#tab5 .collapsible-header[onclick*="pvzBlock"]', title: "Управление ПВЗ",
-        text: "Пункты выдачи, часы работы и тарифы: сколько платить за полную смену, за час и за вечер." },
-      { title: "Готово", next: "Завершить",
-        text: "Теперь ты знаешь основное: график, заявки, сотрудники и деньги. Туториал всегда можно пройти снова: Профиль → Туториал." },
+        text: "Пункты выдачи, часы работы и тарифы." },
+      { title: "Готово", next: "Завершить", text: "Туториал можно пройти снова: Профиль → Туториал." },
     ],
   };
+
+  // Для каждого шага считаем, какой экран должен быть на нём (вкладка и открыта ли шторка).
+  // Если человек случайно ушёл в сторону, тур сам пересобирает состояние (см. syncTo).
+  function annotate(steps) {
+    let tab = "tab1", modal = false;
+    steps.forEach((s) => {
+      s.exp = { tab, modal };
+      if (s.until === modalOpen) modal = true;
+      else if (s.until === modalClosed) modal = false;
+      else if (s.until?.tab) tab = s.until.tab;
+    });
+    return steps;
+  }
 
   // ---------------- СЛОЙ ПОДСКАЗОК ----------------
   let run = null; // { role, steps, i, step, alive, raf, layer, cancel, finishStep }
@@ -323,11 +329,12 @@ const Tour = (() => {
         <div class="tour-actions"><span class="tour-hint"></span><button type="button" class="tour-next"></button></div>
         <span class="tour-arrow"></span>
       </div>
-      <button type="button" class="tour-x" aria-label="Закрыть туториал"><i data-lucide="x"></i></button>`;
+      <button type="button" class="tour-back" aria-label="Назад"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
+      <button type="button" class="tour-x" aria-label="Закрыть туториал"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>`;
     document.body.appendChild(layer);
-    if (window.lucide) lucide.createIcons();
     layer.querySelector(".tour-x").onclick = () => stop();
-    layer.querySelectorAll(".tour-shade, .tour-block").forEach((s) => {
+    layer.querySelector(".tour-back").onclick = () => run?.cancel?.("back"); // работает, пока шаг показан; между шагами тихо игнорируется
+    layer.querySelectorAll(".tour-shade, .tour-block, .tour-hole").forEach((s) => {
       s.addEventListener("click", nudge);
       s.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
     });
@@ -385,6 +392,7 @@ const Tour = (() => {
       const x = Math.max(0, r.left - pad), y = Math.max(0, r.top - pad);
       hole = { x, y, w: Math.min(vw, r.right + pad) - x, h: Math.min(vh, r.bottom + pad) - y };
     }
+    layer.classList.toggle("ctrl-left", !!hole && hole.y < 64 && hole.x + hole.w > vw - 116);
     const key = `${hole ? [hole.x, hole.y, hole.w, hole.h].map(Math.round).join() : "-"}|${vw}|${vh}|${tip.offsetHeight}`;
     if (key === lastKey) return;
     lastKey = key;
@@ -434,6 +442,8 @@ const Tour = (() => {
       next.textContent = step.next || "Далее";
       hint.style.display = "none";
     }
+    layer.querySelector(".tour-back").style.display = index > 0 ? "" : "none";
+    layer.classList.toggle("tour-passive", !step.click); // на шагах «Далее» нажатие в окошко не доходит до настоящей кнопки
     tip.classList.remove("shake");
     lastKey = "";
   }
@@ -443,7 +453,7 @@ const Tour = (() => {
     return new Promise((resolve) => {
       const cleanups = [];
       const done = (v) => { cleanups.forEach((f) => f()); if (run) run.cancel = null; resolve(v); };
-      run.cancel = () => done("abort");
+      run.cancel = (why) => done(why || "abort");
       const next = layer.querySelector(".tour-next");
       if (!step.click) {
         next.onclick = () => done("next");
@@ -470,15 +480,16 @@ const Tour = (() => {
       if (!run?.alive) return "abort";
       if (!el) {
         if (step.optional) return "skip";
-        // нужного места на экране нет: не застреваем, а предлагаем идти дальше
-        step = { ...step, find: null, click: false, title: "Этот шаг пропускаем", text: "Не получилось показать этот элемент, но дальше всё будет работать." };
-        run.step = step;
-      } else {
-        el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        // элемента нет: один раз пересобираем экран, если и тогда нет, шаг тихо пропускаем
+        if (!step.retried) { step.retried = true; stats.resyncs++; return "resync"; }
+        return "skip";
       }
+      step.retried = false;
+      el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     }
     if (!run?.alive) return "abort";
     run.el = el;
+    run.badSince = 0;
     renderTip(step, index, total);
     layer.classList.remove("busy");
     layer.classList.toggle("centered", !el);
@@ -490,6 +501,13 @@ const Tour = (() => {
         if (visible(fresh)) run.el = fresh;
       }
       layout(run.el, step);
+      // сторожок: экран ушёл от ожидаемого (случайно открылась шторка, сменилась вкладка), и так дольше полсекунды
+      if (step.exp && !step.noCheck) {
+        const bad = !$(`#${step.exp.tab}.active`) || modalOpen() !== step.exp.modal || !!$("#confirmOverlay.show");
+        if (!bad) run.badSince = 0;
+        else if (!run.badSince) run.badSince = performance.now();
+        else if (performance.now() - run.badSince > 500) { run.badSince = 0; run.cancel?.("resync"); }
+      }
       run.raf = requestAnimationFrame(loop);
     };
     cancelAnimationFrame(run.raf);
@@ -499,27 +517,64 @@ const Tour = (() => {
     if (result === "abort" || !run?.alive) return "abort"; // закрыли крестиком: слой уже убран
     cancelAnimationFrame(run.raf);
     layer.classList.add("busy");
+    if (result === "back") return "back";
+    if (result === "resync") {
+      stats.resyncs++;
+      step.resyncs = (step.resyncs || 0) + 1;
+      if (step.resyncs > 2) step.noCheck = true; // не зацикливаемся: дальше шаг идёт без сторожка
+      return "resync";
+    }
     await sleep(step.delay ?? 220);
     if (step.until) await waitUntil(step.until, 5000);
     return result;
   }
 
+  // Приводит приложение к состоянию «перед шагом i»: свежие демо-данные, первая вкладка, и дальше без показа
+  // выполняются нажатия всех предыдущих шагов. Так работают и «Назад», и самолечение после лишнего нажатия.
+  async function syncTo(steps, i) {
+    layer?.classList.add("busy");
+    const demo = buildDemo(run.role);
+    installApi(demo);
+    collapseRequests();
+    const ok = await App.tourEnter(demo.state);
+    for (let j = 0; ok && j < i && run?.alive; j++) {
+      const s = steps[j];
+      if (!s.click) continue;
+      const el = await waitFor(s.find, 4000);
+      if (!el || !run?.alive) break;
+      el.click();
+      await sleep(150);
+      if (s.until) await waitUntil(s.until, 4000);
+    }
+  }
+
+  // блок «Заявки на смены» в html свёрнут по умолчанию, а шаг его раскрывает; на время тура всегда начинаем со свёрнутого
+  function collapseRequests() {
+    $("#requestsBlock")?.classList.add("collapsed");
+    $("#requestsBlockArrow")?.classList.add("collapsed");
+  }
+
   async function runScenario(role) {
     const demo = buildDemo(role);
-    const steps = SCENARIOS[role](demo);
-    run = { role, alive: true, raf: 0, cancel: null, el: null, step: null };
+    const steps = annotate(SCENARIOS[role](demo));
+    run = { role, alive: true, raf: 0, cancel: null, el: null, step: null, badSince: 0,
+      reqCollapsed: $("#requestsBlock")?.classList.contains("collapsed") };
     mountLayer();
     layer.classList.add("busy");
     installApi(demo);
+    collapseRequests();
     const ok = await App.tourEnter(demo.state);
     if (!ok) { cleanup(); return; }
     run.sandbox = true;
 
-    let completed = false;
-    for (let i = 0; i < steps.length && run?.alive; i++) {
+    let completed = false, i = 0;
+    while (i < steps.length && run?.alive) {
       const r = await showStep(steps[i], i, steps.length);
-      if (r === "abort") break;
+      if (r === "abort" || !run?.alive) break;
+      if (r === "back") { i = Math.max(0, i - 1); await syncTo(steps, i); continue; }
+      if (r === "resync") { await syncTo(steps, i); continue; }
       if (i === steps.length - 1) completed = true;
+      i++;
     }
     const wasAlive = run?.alive;
     await stop(completed && wasAlive);
@@ -540,6 +595,10 @@ const Tour = (() => {
   function cleanup() {
     layer?.remove();
     layer = null;
+    if (run && run.reqCollapsed !== undefined) {
+      $("#requestsBlock")?.classList.toggle("collapsed", run.reqCollapsed);
+      $("#requestsBlockArrow")?.classList.toggle("collapsed", run.reqCollapsed);
+    }
     if (run?.sandbox) {
       restoreApi();
       App.tourExit();
@@ -613,5 +672,5 @@ const Tour = (() => {
   // кнопка появляется после загрузки данных
   window.addEventListener("load", () => { setTimeout(refreshButton, 600); });
 
-  return { open, stop };
+  return { open, stop, stats };
 })();

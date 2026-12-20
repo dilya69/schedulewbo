@@ -4120,11 +4120,15 @@ const App = (() => {
   }
 
   async function tourEnter(pack) {
-    if (tourSaved || !state.employee) return false;
-    tourSaved = {};
-    TOUR_KEYS.forEach((k) => { tourSaved[k] = state[k]; });
-    tourSaved.badgeHidden = document.getElementById("headerBadge")?.classList.contains("hidden");
+    // повторный вызов (туториал пересобирает состояние после лишнего нажатия или шага «Назад») настоящие данные не перезаписывает
+    if (!tourSaved) {
+      if (!state.employee) return false;
+      tourSaved = {};
+      TOUR_KEYS.forEach((k) => { tourSaved[k] = state[k]; });
+      tourSaved.badgeHidden = document.getElementById("headerBadge")?.classList.contains("hidden");
+    }
     closeModal();
+    document.getElementById("confirmOverlay")?.classList.remove("show");
     state.tour = true;
     state.demo = false;
     state.next = { list: [], mates: [] };

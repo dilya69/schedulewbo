@@ -53,6 +53,15 @@
 .tour-x { position: fixed; z-index: 1; top: calc(max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px)) + 10px); right: 12px;
     width: 40px; height: 40px; border-radius: 50%; border: none; cursor: pointer; pointer-events: auto; display: flex; align-items: center; justify-content: center;
     background: rgba(255, 255, 255, .95); color: #1c1c1e; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
-.tour-x i, .tour-x svg { width: 20px; height: 20px; }
+.tour-x svg { width: 20px; height: 20px; }
+.tour-back { position: fixed; z-index: 1; top: calc(max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px)) + 10px); right: 60px;
+    width: 40px; height: 40px; border-radius: 50%; border: none; cursor: pointer; pointer-events: auto; display: flex; align-items: center; justify-content: center;
+    background: rgba(255, 255, 255, .95); color: #1c1c1e; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
+.tour-back svg { width: 20px; height: 20px; }
+/* подсвеченное место в правом верхнем углу: кнопки переезжают влево, чтобы его не закрывать */
+.tour-layer.ctrl-left .tour-x { right: auto; left: 12px; }
+.tour-layer.ctrl-left .tour-back { right: auto; left: 60px; }
+/* шаги «Далее»: окошко подсвечивает, но не пропускает нажатия к настоящему элементу */
+.tour-layer.tour-passive .tour-hole { pointer-events: auto; touch-action: none; }
 
 @media (prefers-reduced-motion: reduce) { .tour-ring, .tour-tip.shake { animation: none; } }

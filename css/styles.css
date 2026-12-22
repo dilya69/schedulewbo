@@ -905,6 +905,18 @@ body:not([class*="theme-ny-"]):not(.theme-xmas-eve) .nav-item.active { backgroun
 .period-toggle button.active { background: var(--accent); color: var(--accent-contrast); box-shadow: 0 2px 8px rgba(var(--accent-rgb), 0.3); }
 .period-toggle button:active { transform: scale(0.96); }
 
+/* «Когда выдать зарплату» */
+.payout-group { background: var(--card-secondary); border-radius: 18px; padding: 10px 14px; margin-bottom: 8px; }
+.payout-head, .payout-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; color: var(--text); }
+.payout-head { font-size: 12px; font-weight: 700; color: var(--accent); padding-bottom: 4px; }
+.payout-head.now { color: #ff9500; }
+.payout-head.done { color: #34c759; }
+.payout-group.done .payout-row { opacity: 0.6; }
+.payout-row { font-size: 14px; padding: 5px 0; border-top: 1px solid rgba(128,128,128,0.14); align-items: center; min-height: 41px; }
+.payout-row span:first-child { flex: 1; min-width: 0; }
+.payout-row small { color: var(--text-secondary); font-size: 11px; }
+.payout-row b { white-space: nowrap; }
+
 /* ---------- редактор тарифов ---------- */
 .pay-rule-row {
     background: var(--card-secondary); border-radius: 12px; padding: 10px; margin-bottom: 8px;

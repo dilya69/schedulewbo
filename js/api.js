@@ -278,6 +278,26 @@ const Api = (() => {
     return data;
   }
 
+  // ---------- ВЫДАННАЯ ЗАРПЛАТА (salary_payouts, только админы) ----------
+  async function getPayouts(year, month) {
+    const mm = `${year}-${String(month + 1).padStart(2, "0")}`;
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    const { data, error } = await client.from("salary_payouts").select("employee_id, payday, amount")
+      .gte("payday", `${mm}-01`).lte("payday", `${mm}-${lastDay}`);
+    if (error) throw error;
+    return data;
+  }
+  async function addPayout({ employee_id, payday, amount, paid_before }) {
+    const { error } = await client.from("salary_payouts").insert({ employee_id, payday, amount, paid_before });
+    if (error?.code === "23505") throw new Error("Эту выдачу уже отметили, список обновлён");
+    if (error) throw error;
+  }
+  async function deletePayouts(employeeId, payday) {
+    const { data, error } = await client.from("salary_payouts").delete().eq("employee_id", employeeId).eq("payday", payday).select("id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("Отменять нечего: отметка уже снята или нет прав");
+  }
+
   // Пересечения смен (один человек на разных ПВЗ в одно время) за месяц; считает база (shift_overlaps).
   // Не критично для работы: если функции в базе ещё нет, возвращаем пустой список.
   async function getShiftOverlaps(year, month) {
@@ -755,7 +775,7 @@ const Api = (() => {
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe,
     getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, getPaySettings, addPaySetting, updatePaySetting, deletePaySetting, bulkCreateFreeMonth,
-    getShiftsForMonth, getShiftOverlaps, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
+    getShiftsForMonth, getPayouts, addPayout, deletePayouts, getShiftOverlaps, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,
     getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getPersonalRates, addPersonalRate, updatePersonalRate, deletePersonalRate, getAcceptance, upsertAcceptance, setAcceptanceStatus, setAcceptanceShares, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,

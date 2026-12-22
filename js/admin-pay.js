@@ -8,7 +8,7 @@
 
   const isBoss = (e) => ["иван", "светлана"].includes(String(e?.full_name || "").trim().toLowerCase());
 
-  const P = { period: "full", round: false, open: null, bf: [], allow: [], acc: [], key: "", loading: false };
+  const P = { view: "list", half: null, payouts: [], shown: new Map(), busy: false, period: "full", round: false, open: null, bf: [], allow: [], acc: [], key: "", loading: false };
   try { P.round = localStorage.getItem("roundPay") === "1"; } catch (e) { /* */ }
 
   const money = (n) => (P.round ? Math.round(Number(n)) : Math.sign(Number(n)) * Math.round(Number((Math.abs(Number(n)) * 100).toFixed(6))) / 100);
@@ -40,28 +40,29 @@
   async function enter() {
     const key = `${S.year}-${S.month}`;
     P.loading = true;
-    const [bf, allow, acc] = await Promise.all([
+    const [bf, allow, acc, payouts] = await Promise.all([
       Api.getBonusesFines(S.year, S.month),
       Api.getAllowances().catch(() => []),
       Api.getAcceptance(S.year, S.month).catch(() => []),
+      Api.getPayouts(S.year, S.month).catch((e) => { toast("🚫 Выдачи не загрузились: " + (e.message || e)); return []; }),
     ]);
-    P.bf = bf; P.allow = allow; P.acc = acc; P.key = key; P.loading = false;
+    P.payouts = payouts; P.bf = bf; P.allow = allow; P.acc = acc; P.key = key; P.loading = false;
   }
 
   // ---- расчёт ----
-  function compute() {
+  function compute(period = P.period) {
     const emps = S.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e))
       .sort((a, b) => fullName(a).localeCompare(fullName(b), "ru"));
     return emps.map((e) => {
-      const shifts = S.shifts.filter((s) => s.employee_id === e.id && inPeriod(s.shift_date, P.period))
+      const shifts = S.shifts.filter((s) => s.employee_id === e.id && inPeriod(s.shift_date, period))
         .sort((a, b) => a.shift_date.localeCompare(b.shift_date) || a.start_time.localeCompare(b.start_time));
       const base = shifts.reduce((sum, s) => sum + shiftAmount(s, S.pvz.find((p) => p.id === s.pvz_id)), 0);
-      const bf = P.bf.filter((b) => b.employee_id === e.id && bfIn(b, P.period));
+      const bf = P.bf.filter((b) => b.employee_id === e.id && bfIn(b, period));
       const bonuses = bf.filter((b) => b.kind === "bonus"), fines = bf.filter((b) => b.kind === "fine");
       const bonus = bonuses.reduce((s, b) => s + Number(b.amount), 0);
       const fine = fines.reduce((s, b) => s + Number(b.amount), 0);
-      const al = allowFor(e.id, P.period), tickets = al.reduce((s, a) => s + a.amount, 0);
-      const acc = accFor(e.id, P.period);
+      const al = allowFor(e.id, period), tickets = al.reduce((s, a) => s + a.amount, 0);
+      const acc = accFor(e.id, period);
       const markets = [...new Set(shifts.map((s) => S.pvz.find((p) => p.id === s.pvz_id)?.marketplace).filter(Boolean))];
       return { e, shifts, base, bonuses, fines, bonus, fine, tickets, acc, markets, total: base + bonus + tickets + acc - fine };
     });
@@ -87,7 +88,42 @@
       <div><div class="dh">Надбавки, бонусы, штрафы</div>${extra || '<div class="mut">Ничего нет</div>'}</div></div></td></tr>`;
   }
 
+  // ---- «Когда выдать» (правила и подписи — js/payout.js) ----
+  const viewSeg = () => `<div class="seg" style="margin:0 12px 16px 0">${[["list", "Ведомость"], ["payout", "Когда выдать"]]
+    .map(([v, l]) => `<button class="${P.view === v ? "on" : ""}" data-act="pay-view:${v}">${l}</button>`).join("")}</div>`;
+  const title = () => `<div class="ttl"><h1>Зарплата · ${A.MONTHS[S.month]} ${S.year}</h1>
+        <div class="stp"><button data-m="-1" data-tip="Предыдущий месяц">‹</button><button data-m="1" data-tip="Следующий месяц">›</button></div></div>`;
+
+  function payoutView() {
+    const today = ShiftClock.today();
+    const half = P.half || Payout.defaultHalf(S.year, S.month, today);
+    const payday = Payout.payDay(S.year, S.month, half);
+    const paidBy = Payout.paidMap(P.payouts, payday);
+    const rows = compute(half).filter((r) => r.total !== 0 || paidBy.get(r.e.id) || r.shifts.some(Pay.isWorked))
+      .map((r) => {
+        const paid = paidBy.get(r.e.id) || 0;
+        return { ...r, paid, amount: Payout.rest(r.total, paid), info: Payout.info(r.shifts, S.year, S.month, half) };
+      });
+    P.shown = new Map(rows.map((r) => [r.e.id, { rest: r.amount, paid: r.paid, payday }]));
+    const btn = (r, undo) => `<button class="pbtn" data-act="pay-mark:${r.e.id}:${undo ? "undo" : "give"}" data-tip="${undo ? "Отменить выдачу" : "Отметить: выдано"}">${undo ? "↺" : "✓"}</button>`;
+    const row = (g, r) => {
+      const done = g.tone === "done";
+      const mark = done ? "" : [r.paid ? (r.amount > 0 ? "доплата" : "переплата") : "", Payout.maybeMark(r.info)].filter(Boolean).join(" · ");
+      return `<div class="prow"><span>${esc(fullName(r.e))} <small class="mut">${mark}</small></span><b>${rub(done ? r.paid : Math.abs(r.amount))}</b>
+        ${r.paid ? btn(r, true) : ""}${r.amount > 0 ? btn(r, false) : ""}</div>`;
+    };
+    const cards = Payout.groups(rows, today).map((g) => `<div class="card pgroup ${g.tone}">
+        <div class="phead ${g.tone}"><span>${g.label}</span><span>${rub(g.total)}</span></div>
+        ${g.rows.map((r) => row(g, r)).join("")}
+      </div>`).join("");
+    return `<div class="head">${title()}</div>
+      ${viewSeg()}<div class="seg" style="margin-bottom:16px">${[["first", "1–15"], ["second", "16–конец"]].map(([v, l]) => `<button class="${half === v ? "on" : ""}" data-act="pay-half:${v}">${l}</button>`).join("")}</div>
+      <div class="pgrid">${cards || '<div class="card empty">Выдавать некому</div>'}</div>
+      ${cards && half === "second" ? '<div class="mut" style="margin-top:12px">Приёмка может добавиться позже</div>' : ""}`;
+  }
+
   function view() {
+    if (P.view === "payout") return payoutView();
     const rows = compute();
     const fund = rows.reduce((s, r) => s + r.total, 0);
     const shiftsN = rows.reduce((s, r) => s + r.shifts.filter(Pay.isWorked).length, 0);
@@ -101,12 +137,11 @@
         <td class="num ${r.fine ? "neg" : ""}">${r.fine ? "−" + rub(r.fine) : '<span class="dash">—</span>'}</td><td class="num tot">${rub(r.total)}</td></tr>${open ? detail(r) : ""}`;
     }).join("");
 
-    return `<div class="head"><div class="ttl"><h1>Зарплата · ${A.MONTHS[S.month]} ${S.year}</h1>
-        <div class="stp"><button data-m="-1" data-tip="Предыдущий месяц">‹</button><button data-m="1" data-tip="Следующий месяц">›</button></div></div>
+    return `<div class="head">${title()}
         <div class="ag"><button data-act="pay-round" data-tip="${P.round ? "Показать суммы с копейками" : "Округлить все суммы до рубля"}">${P.round ? "Показать копейки" : "Округлить до рубля"}</button>
         <button data-act="pay-export" data-tip="Ведомость придёт файлом в Telegram">Экспорт ведомости</button>
         <button class="p r" data-act="pay-export-shifts" data-tip="Все смены периода файлом в Telegram">Экспорт смен</button></div></div>
-      <div class="seg" style="margin-bottom:16px">${seg("full", "Весь месяц")}${seg("first", "1–15")}${seg("second", "16–конец")}</div>
+      ${viewSeg()}<div class="seg" style="margin-bottom:16px">${seg("full", "Весь месяц")}${seg("first", "1–15")}${seg("second", "16–конец")}</div>
       <div class="stats"><div class="card stat"><div class="mut">Фонд выплат</div><div class="big">${rub(fund)}</div></div>
         <div class="card stat"><div class="mut">Сотрудников</div><div class="big">${rows.length}</div></div>
         <div class="card stat"><div class="mut">Смен</div><div class="big">${shiftsN}</div></div></div>
@@ -130,6 +165,27 @@
 
   A.pay = { shiftAmount, rub, isBoss, csvRow, sendCsv, money, inPeriod, bfIn, isRound: () => P.round, getPeriod: () => P.period, setPeriod: (v) => { P.period = v; }, enter };
   A.section("pay", { view, enter });
+  A.act("pay-view", (v) => { P.view = v; P.half = null; P.open = null; A.render(); });
+  A.act("pay-mark", async (arg) => {
+    const [id, mode] = arg.split(":");
+    const undo = mode === "undo";
+    const r = P.shown.get(id), e = S.employees.find((x) => x.id === id);
+    if (!r || !e || P.busy) return;
+    const amount = P.round ? Math.round(r.rest) : r.rest;
+    const ok = await A.ask(undo
+      ? { title: "Отменить выдачу?", text: `${fullName(e)}: снова будет «не выдано»`, okText: "Отменить выдачу", icon: "alert" }
+      : { title: `Выдано ${rub(amount)}?`, text: fullName(e), okText: "Выдано", icon: "wallet", danger: false });
+    if (!ok) return;
+    P.busy = true;
+    try {
+      if (undo) await Api.deletePayouts(id, r.payday);
+      else await Api.addPayout({ employee_id: id, payday: r.payday, amount, paid_before: r.paid });
+    } catch (err) { toast("🚫 " + (err.message || err)); }
+    try { P.payouts = await Api.getPayouts(S.year, S.month); } catch (err) { toast("🚫 " + (err.message || err)); }
+    P.busy = false;
+    A.render();
+  });
+  A.act("pay-half", (v) => { P.half = v; A.render(); });
   A.act("pay-period", (v) => { P.period = v; P.open = null; A.render(); });
   A.act("pay-open", (id) => { P.open = P.open === id ? null : id; A.render(); });
   A.act("pay-round", () => {

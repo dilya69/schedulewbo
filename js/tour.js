@@ -100,7 +100,7 @@ const Tour = (() => {
       state: {
         employee: me, isAdminView: isAdmin, pvz, shifts, employees,
         requests: isAdmin ? requests.slice() : [], myRequests: [], overlaps: [],
-        bonusesFines: [], allowances: [], acceptance: [], wishEnabled: false, wishes: [],
+        bonusesFines: [], allowances: [], acceptance: [], payouts: [], wishEnabled: false, wishes: [],
         market: "wb", year, month,
       },
     };

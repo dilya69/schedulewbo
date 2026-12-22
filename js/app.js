@@ -65,6 +65,8 @@ const App = (() => {
     year: new Date().getFullYear(),
     pvz: [],
     payPeriod: "full",
+    payView: "list",        // «Зарплата по сотрудникам»: list — суммы, payout — когда выдать
+    payoutHalf: null,       // выбранная половина в «Когда выдать» (null — по сегодняшней дате)
     roundPay: (() => { try { return localStorage.getItem("roundPay") === "1"; } catch (e) { return false; } })(),
     allowances: [],
     shifts: [],
@@ -73,6 +75,7 @@ const App = (() => {
     myRequests: [],
     bonusesFines: [],
     acceptance: [],
+    payouts: [],          // выданная зарплата за открытый месяц (только админу)
     accStaged: null,
     notif: null,
     wishEnabled: false,
@@ -143,7 +146,7 @@ const App = (() => {
     const { year, month } = state;
     const admin = state.employee.is_admin;
     const keep = (request, current, what) => request.catch((e) => { console.warn(what, e); return current; });
-    const [pvz, payRules, personalRates, paySettings, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
+    const [pvz, payRules, personalRates, paySettings, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance, payouts,
       myRequests, requests, wishEnabled, wishes, notif] = await Promise.all([
       Api.getPvzList(),
       keep(Api.getPayRules(), state.payRules ?? null, "Фикс. суммы не загрузились, считаю по встроенной таблице:"),
@@ -156,13 +159,14 @@ const App = (() => {
       admin ? Api.getBonusesFines(year, month) : [],
       keep(Api.getAllowances(), state.allowances, "Надбавки не загрузились:"),
       keep(Api.getAcceptance(year, month), state.acceptance, "Приёмка не загрузилась:"),
+      admin ? keep(Api.getPayouts(year, month), state.payouts, "Выдачи не загрузились:") : [],
       Api.getMyPendingRequests(),
       admin ? Api.getPendingRequests() : [],
       keep(Api.getWishMonth(wishMonthKey()), state.wishEnabled, "Пожелания не загрузились:"),
       keep(Api.getWishes(wishMonthKey()), state.wishes, "Пожелания не загрузились:"),
       keep(Api.getNotificationSettings(), state.notif, "Настройки уведомлений не загрузились:"),
     ]);
-    return { pvz, payRules, personalRates, paySettings, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance,
+    return { pvz, payRules, personalRates, paySettings, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance, payouts,
       myRequests, requests, wishEnabled, wishes, notif };
   }
 
@@ -568,6 +572,82 @@ const App = (() => {
     return `<div class="period-toggle">${opt("full", "Весь месяц")}${opt("first", "1–15")}${opt("second", "16–конец")}</div>`;
   }
 
+  // ---- «Когда выдать» (правила и подписи — js/payout.js) ----
+  function setPayView(view) {
+    state.payView = view;
+    state.payoutHalf = null;
+    renderManagement();
+    refreshIcons();
+    if (view === "payout") reloadPayouts(); // отметить могли с другого устройства
+  }
+  function setPayoutHalf(half) {
+    state.payoutHalf = half;
+    renderManagement();
+    refreshIcons();
+  }
+
+  async function reloadPayouts() {
+    const { year, month } = state;
+    try {
+      const rows = await Api.getPayouts(year, month);
+      if (year !== state.year || month !== state.month) return;
+      state.payouts = rows;
+      renderManagement();
+      refreshIcons();
+    } catch (e) { toast("🚫 Выдачи не загрузились: " + e.message); }
+  }
+
+  // что показано на экране: id сотрудника → { rest, paid, payday }; из него берут сумму кнопки «выдано»
+  let payoutShown = new Map();
+  let payoutBusy = false;
+  async function markPayout(empId, undo) {
+    const r = payoutShown.get(empId);
+    const e = state.employees.find((x) => x.id === empId);
+    if (!r || !e || payoutBusy) return;
+    const amount = state.roundPay ? Math.round(r.rest) : r.rest;
+    const ok = await ask(undo
+      ? { title: "Отменить выдачу?", text: `${fullName(e)}: снова будет «не выдано»`, confirmLabel: "Отменить выдачу", icon: "undo-2" }
+      : { title: `Выдано ${fmtRub(amount)}?`, text: fullName(e), confirmLabel: "Выдано", icon: "check", danger: false });
+    if (!ok) return;
+    payoutBusy = true;
+    try {
+      if (undo) await Api.deletePayouts(empId, r.payday);
+      else await Api.addPayout({ employee_id: empId, payday: r.payday, amount, paid_before: r.paid });
+    } catch (err) { toast("🚫 " + err.message); }
+    await reloadPayouts();
+    payoutBusy = false;
+  }
+
+  function payoutHtml(employees) {
+    const today = ShiftClock.today();
+    const half = state.payoutHalf || Payout.defaultHalf(state.year, state.month, today);
+    const opt = (val, label) => `<button type="button" class="${half === val ? "active" : ""}" onclick="App.setPayoutHalf('${val}')">${label}</button>`;
+    const payday = Payout.payDay(state.year, state.month, half);
+    const paidBy = Payout.paidMap(state.payouts, payday);
+    const rows = employees.map((e) => {
+      const { empShifts, amount } = salaryOf(e, half);
+      const info = Payout.info(state.shifts.filter((s) => s.employee_id === e.id), state.year, state.month, half);
+      const paid = paidBy.get(e.id) || 0;
+      return { e, info, paid, amount: Payout.rest(amount, paid), show: amount !== 0 || paid > 0 || empShifts.some(Pay.isWorked) };
+    }).filter((r) => r.show).sort((a, b) => fullName(a.e).localeCompare(fullName(b.e), "ru"));
+    payoutShown = new Map(rows.map((r) => [r.e.id, { rest: r.amount, paid: r.paid, payday }]));
+
+    const btn = (r, undo) => `<button type="button" class="al-btn" title="${undo ? "Отменить выдачу" : "Отметить: выдано"}" onclick="App.markPayout('${r.e.id}', ${undo})"><i data-lucide="${undo ? "undo-2" : "check"}"></i></button>`;
+    const row = (g, r) => {
+      const done = g.tone === "done";
+      const mark = done ? "" : [r.paid ? (r.amount > 0 ? "доплата" : "переплата") : "", Payout.maybeMark(r.info)].filter(Boolean).join(" · ");
+      return `<div class="payout-row"><span>${escapeHtml(fullName(r.e))} <small>${mark}</small></span><b>${fmtRub(done ? r.paid : Math.abs(r.amount))}</b>
+        ${r.paid ? btn(r, true) : ""}${r.amount > 0 ? btn(r, false) : ""}</div>`;
+    };
+    const html = Payout.groups(rows, today).map((g) => `<div class="payout-group ${g.tone}">
+        <div class="payout-head ${g.tone}"><span>${g.label}</span><span>${fmtRub(g.total)}</span></div>
+        ${g.rows.map((r) => row(g, r)).join("")}
+      </div>`).join("");
+    const acc = half === "second" ? `<div class="imp-hint">Приёмка может добавиться позже</div>` : "";
+    return `<div class="period-toggle">${opt("first", "1–15")}${opt("second", "16–конец")}</div>`
+      + (html ? html + acc : `<div class="center-msg">Выдавать некому</div>`);
+  }
+
   function findConflict(employeeId, date, start, end, excludeShiftId) {
     if (!employeeId || !date || !start || !end) return null;
     const st = String(start).slice(0, 5), en = String(end).slice(0, 5);
@@ -678,7 +758,10 @@ const App = (() => {
         const wish = await loadWishData();
         let acc = [];
         try { acc = await Api.getAcceptance(state.year, state.month); } catch (e) { console.warn("Приёмка не загрузилась:", e); }
+        let paid = [];
+        try { if (state.employee.is_admin) paid = await Api.getPayouts(state.year, state.month); } catch (e) { console.warn("Выдачи не загрузились:", e); }
         if (req !== changeMonth._n) return;
+        state.payouts = paid;
         state.acceptance = acc;
         state.shifts = shifts;
         state.overlaps = overlaps;
@@ -2980,7 +3063,10 @@ const App = (() => {
 
     renderAllowances();
     renderAcceptance();
-    listEl.innerHTML = periodToggleHtml() + roundToggleHtml() + (rows || `<div class="center-msg">Нет сотрудников</div>`);
+    const viewBtn = (val, label) => `<button type="button" class="${state.payView === val ? "active" : ""}" onclick="App.setPayView('${val}')">${label}</button>`;
+    listEl.innerHTML = `<div class="period-toggle">${viewBtn("list", "Суммы")}${viewBtn("payout", "Когда выдать")}</div>` + (state.payView === "payout"
+      ? payoutHtml(activeEmployees)
+      : periodToggleHtml() + roundToggleHtml() + (rows || `<div class="center-msg">Нет сотрудников</div>`));
     document.getElementById("totalFund").textContent = fmtRub(fund);
     document.getElementById("totalFundSub").innerHTML = `${activeEmployees.length} сотрудников • <span>${totalShiftsAll}</span> смен за месяц`;
     document.getElementById("financeGrandTotal").textContent = fmtRub(fund);
@@ -4112,7 +4198,7 @@ const App = (() => {
   // js/tour.js подменяет данные демо-набором и заглушает Api, а здесь только подменяется состояние
   // приложения и возвращается обратно. Настоящие данные лежат в tourSaved и не теряются.
   const TOUR_KEYS = ["demo", "employee", "isAdminView", "pvz", "shifts", "employees", "requests", "myRequests", "next", "overlaps",
-    "bonusesFines", "allowances", "acceptance", "wishEnabled", "wishes", "wishOpen", "market", "year", "month", "calFolded", "accStaged"];
+    "bonusesFines", "allowances", "acceptance", "payouts", "wishEnabled", "wishes", "wishOpen", "market", "year", "month", "calFolded", "accStaged"];
   let tourSaved = null;
 
   function tourInfo() {
@@ -4181,7 +4267,7 @@ const App = (() => {
     openPaySettingsModal,
     openBonusFineModal, deleteBonusFine, openAllowanceModal, deleteAllowanceConfirm, openAddPvzModal, deletePvzConfirm, bulkFreeMonthConfirm,
     openSyncModal, _syncRunNow, _syncAdd, _syncToggle, _syncDelete, openImportModal, _importPick, _importSetPvz, _importSetEmp, _importApply,
-    exportData, setDataPeriod, setPayPeriod,
+    exportData, setDataPeriod, setPayPeriod, setPayView, setPayoutHalf, markPayout,
     _accPick, _accCalc, _accSet, _accOnly, _accBulk, _accAssign, _accDel, _accDelAll, _accClear, setRoundPay,
     openCheckModal, _checkSend, _checkResend,
     closeModal,

@@ -310,3 +310,11 @@ textarea.fld,.bcta{width:100%;box-sizing:border-box;font-family:inherit;line-hei
 .bsk i{display:block;height:46px;border-radius:14px;background:linear-gradient(90deg,#E9EBF1 25%,#F5F6FA 37%,#E9EBF1 63%);background-size:400% 100%;animation:bsk 1.4s ease infinite}
 @keyframes bsk{0%{background-position:100% 50%}100%{background-position:0 50%}}
 @media(prefers-reduced-motion:reduce){.bsk i,.cbox{animation:none}}
+/* «Когда выдать зарплату» */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-items:start}
+.pgroup{padding:14px 18px}
+.phead,.prow{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.phead{font-weight:700;color:#15803D;padding-bottom:8px}.phead.now{color:#B91C1C}
+.prow{padding:8px 0;border-top:1px solid var(--line)}.prow b{white-space:nowrap}.prow{align-items:center;min-height:47px}.prow span{flex:1;min-width:0}
+.phead.done{color:#15803D}.pgroup.done .prow{opacity:.6}
+.pbtn{flex-shrink:0;width:30px;height:30px;border:1px solid var(--line);border-radius:50%;background:#fff;cursor:pointer;font-weight:700}.pbtn:hover{background:var(--bg)}

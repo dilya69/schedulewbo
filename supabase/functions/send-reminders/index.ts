@@ -7,6 +7,8 @@
 //     но не больше MAX_REPEATS повторов, чтобы не завалить человека сообщениями;
 //  3) ежедневное напоминание в daily_time (по Москве) со списком смен на сегодня
 //     (если на сегодня смен нет — ничего не шлёт);
+//  5) админам в 10:00: у кого сегодня или завтра последняя смена перед днём зарплаты (15-е и конец
+//     месяца); кому зарплату уже отметили выданной, тех не напоминаем;
 //  4) квест «Посылка»: в 10:00 про новую коробку и в 22:00, если она всё ещё не пройдена.
 //
 // Настройки берутся из notification_settings. Если у сотрудника ещё нет строки настроек
@@ -184,6 +186,50 @@ function planConfirms(now, shifts) {
   return out;
 }
 
+// ---------- последняя смена перед зарплатой ----------
+// Зарплата в основном наличными: админам говорим, кому удобно отдать её сегодня. Сумму не считаем —
+// она в «Зарплате» (там все правила оплаты). Правила дней зарплаты те же, что в js/payout.js.
+const PAYOUT_ADMIN_MIN = 10 * 60;
+const BOSSES = ["иван", "светлана"]; // в зарплатах не участвуют
+
+function payDayOf(today) {
+  const [y, m, d] = today.split("-").map(Number);
+  const day = d <= 15 ? 15 : new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${today.slice(0, 8)}${String(day).padStart(2, "0")}`;
+}
+
+// shifts: все смены с сегодняшнего дня; paid: id тех, кому за этот день зарплаты уже выдали
+function planPayout(now, shifts, people, paid) {
+  const { ymd: today, minutes } = mskNow(now);
+  const payday = payDayOf(today);
+  if (today >= payday || !inWindow(minutes - PAYOUT_ADMIN_MIN)) return [];
+
+  const worked = (s) => s.employee_id && s.status !== "tentative" && !s.no_time && s.shift_date <= payday;
+  const last = new Map(); // сотрудник → его последняя смена до зарплаты
+  for (const s of shifts) {
+    if (worked(s) && !(last.get(s.employee_id)?.shift_date > s.shift_date)) last.set(s.employee_id, s);
+  }
+  const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const section = (date, title) => {
+    if (date >= payday) return "";
+    const lines = [];
+    for (const [id, s] of last) {
+      const name = String(s.employees?.full_name ?? "").trim();
+      if (s.shift_date !== date || paid?.has(id) || !name || BOSSES.includes(name.toLowerCase())) continue;
+      const maybe = shifts.filter((t) => t.employee_id === id && t.status === "tentative" && t.shift_date > date && t.shift_date <= payday)
+        .map((t) => fmtDate(t.shift_date)).sort().pop();
+      lines.push(`• ${esc(name)}${maybe ? ` (? ${maybe})` : ""}`);
+    }
+    return lines.length ? `${title}:\n${lines.sort().join("\n")}` : "";
+  };
+  const parts = [section(today, "Сегодня"), section(tomorrow, "Завтра")].filter(Boolean);
+  if (!parts.length) return [];
+  const text = `💵 Последняя смена до зарплаты\n\n${parts.join("\n\n")}`;
+  return (people ?? [])
+    .filter((p) => p.is_admin && p.is_active !== false && Number(p.tg_id) > 0)
+    .map((p) => ({ chatId: Number(p.tg_id), kind: "payout", text }));
+}
+
 // ---------- квест «Посылка» ----------
 // Утром и вечером тем, у кого quest_players.notify, пока есть непройденная коробка.
 // В день финала (needs_release) и позже не пишем.
@@ -248,7 +294,7 @@ Deno.serve(async (req) => {
 
   const { data: shifts, error } = await supabase
     .from("shifts")
-    .select("id, shift_date, start_time, end_time, duration_minutes, employee_id, status, no_time, confirm_stage, confirm_answer, pvz:pvz_id(name, default_start_time, default_end_time), employees:employee_id(tg_id, full_name, is_active)")
+    .select("id, shift_date, start_time, end_time, duration_minutes, employee_id, status, no_time, confirm_stage, confirm_answer, pvz:pvz_id(name, marketplace, default_start_time, default_end_time), employees:employee_id(tg_id, full_name, is_active)")
     .not("employee_id", "is", null)
     .gte("shift_date", today);
   if (error) {
@@ -264,9 +310,16 @@ Deno.serve(async (req) => {
     .select("id, full_name, tg_id, is_admin, is_active, birth_day, birth_month")
     .eq("is_active", true);
 
-  const messages = planMessages(now, shifts ?? [], settingsRows ?? [], people ?? []);
+  // если таблица выдач недоступна, напоминаем всех
+  const { data: paidRows } = await supabase.from("salary_payouts").select("employee_id").eq("payday", payDayOf(today));
+  const paid = new Set((paidRows ?? []).map((p) => p.employee_id));
+
+  const messages = [
+    ...planMessages(now, shifts ?? [], settingsRows ?? [], people ?? []),
+    ...planPayout(now, shifts ?? [], people ?? [], paid),
+  ];
   let sent = 0;
-  const byKind = { reminder: 0, repeat: 0, daily: 0, birthday: 0 };
+  const byKind = { reminder: 0, repeat: 0, daily: 0, birthday: 0, payout: 0 };
   for (const m of messages) {
     if (await sendMessage(m.chatId, m.text)) {
       sent++;

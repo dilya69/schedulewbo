@@ -11,6 +11,10 @@
 //     месяца); кому зарплату уже отметили выданной, тех не напоминаем;
 //  4) квест «Посылка»: в 10:00 про новую коробку и в 22:00, если она всё ещё не пройдена.
 //
+// Каждое сообщение уходит один раз: перед отправкой оно записывается в notification_log.
+// Если запуск крона упал (503 платформы, «JWT issued at future»), следующий дошлёт пропущенное,
+// пока оно ещё имеет смысл: о смене — до её начала, остальное — несколько часов.
+//
 // Настройки берутся из notification_settings. Если у сотрудника ещё нет строки настроек
 // (он не открывал профиль), ему приходит только одно напоминание за 120 минут.
 // Сотрудникам, которые ещё не открывали бота (tg_id <= 0), ничего не отправляется.
@@ -24,6 +28,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const TZ_OFFSET = "+03:00";          // время смен — московское
 const TZ_SHIFT_MS = 3 * 3600 * 1000;
 const WINDOW = 2.5;                  // минут: крон идёт раз в 5 минут
+const CATCH_UP = { daily: 3 * 60, birthday: 12 * 60, payout: 11 * 60, questAm: 3 * 60, questPm: 2 * 60 }; // сколько минут досылаем пропущенное
 const MAX_REPEATS = 4;               // максимум повторов после первого напоминания
 
 const toMin = (t) => {
@@ -32,8 +37,8 @@ const toMin = (t) => {
 };
 const hhmm = (t) => String(t ?? "").slice(0, 5);
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-// окно полуоткрытое [-2.5; 2.5): соседние запуски крона не совпадут по границе
-const inWindow = (d) => d >= -WINDOW && d < WINDOW;
+// пора отправлять: время подошло (с допуском крона) и ещё не поздно; d — минут прошло с этого времени
+const isDue = (d, catchUp) => d >= -WINDOW && d < catchUp;
 
 function mskNow(now) {
   const d = new Date(now.getTime() + TZ_SHIFT_MS);
@@ -78,20 +83,22 @@ function planMessages(now, shifts, settingsRows, people) {
     const minutesLeft = (startMs - now.getTime()) / 60000;
     if (minutesLeft < WINDOW) continue; // смена уже началась или вот-вот начнётся
 
-    const elapsed = remind - minutesLeft; // сколько прошло с момента первого напоминания
-    let k = 0;
-    let due = false;
-    if (repeat > 0) {
-      k = Math.round(elapsed / repeat);
-      due = k >= 0 && k <= MAX_REPEATS && inWindow(elapsed - k * repeat);
-    } else {
-      due = inWindow(elapsed);
+    // последний из наступивших моментов: пропущенные более ранние не шлём пачкой
+    let k = -1, at = 0;
+    for (let i = 0; i <= (repeat > 0 ? MAX_REPEATS : 0); i++) {
+      const moment = startMs - (remind - i * repeat) * 60000;
+      if (moment >= startMs - WINDOW * 60000 || moment - now.getTime() > WINDOW * 60000) break;
+      k = i;
+      at = moment;
     }
-    if (!due) continue;
+    if (k < 0) continue;
 
     const title = k > 0 ? "⏰ Напоминание о смене (повтор)" : "⏰ Напоминание о смене";
     out.push({
+      employeeId: shift.employee_id,
       chatId: Number(emp.tg_id),
+      // не по id смены: импорт может пересоздать строку, а напоминать второй раз не нужно
+      key: `shift:${shift.pvz_id}:${startMs}:${at}`,
       kind: k > 0 ? "repeat" : "reminder",
       text: `${title}\n\n🏢 ${esc(shift.pvz?.name ?? "ПВЗ")}\n📅 ${fmtDate(shift.shift_date)}, ${timeLabel(shift)}\n\nНе забудьте про смену!`,
     });
@@ -109,19 +116,21 @@ function planMessages(now, shifts, settingsRows, people) {
     if (!st || !st.daily_time) continue;
     const emp = list[0].employees;
     if (!emp || !(Number(emp.tg_id) > 0) || emp.is_active === false) continue;
-    if (!inWindow(nowMin - toMin(st.daily_time))) continue;
+    if (!isDue(nowMin - toMin(st.daily_time), CATCH_UP.daily)) continue;
 
     list.sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
     const lines = list.map((s) => `🏢 ${esc(s.pvz?.name ?? "ПВЗ")}: ${s.no_time ? "время не назначено" : timeLabel(s)}`);
     out.push({
+      employeeId: empId,
       chatId: Number(emp.tg_id),
+      key: `daily:${today}`,
       kind: "daily",
       text: `☀️ Сегодня у вас ${list.length > 1 ? "смены" : "смена"}\n\n${lines.join("\n")}`,
     });
   }
 
   // 3) день рождения: админам в 09:00 по Москве — кто сегодня именинник (о себе именинник-админ не получает)
-  if (inWindow(nowMin - BIRTHDAY_ADMIN_MIN)) {
+  if (isDue(nowMin - BIRTHDAY_ADMIN_MIN, CATCH_UP.birthday)) {
     const [ty, tm, td] = today.split("-").map(Number);
     const leap = (ty % 4 === 0 && ty % 100 !== 0) || ty % 400 === 0;
     const isBd = (p) => p.is_active !== false && p.birth_month && p.birth_day &&
@@ -133,7 +142,9 @@ function planMessages(now, shifts, settingsRows, people) {
         const others = bdays.filter((p) => p.id !== adm.id);
         if (!others.length) continue;
         out.push({
+          employeeId: adm.id,
           chatId: Number(adm.tg_id),
+          key: `birthday:${today}`,
           kind: "birthday",
           text: `🎂 Сегодня день рождения: ${others.map((p) => esc(p.full_name)).join(", ")}`,
         });
@@ -202,7 +213,7 @@ function payDayOf(today) {
 function planPayout(now, shifts, people, paid) {
   const { ymd: today, minutes } = mskNow(now);
   const payday = payDayOf(today);
-  if (today >= payday || !inWindow(minutes - PAYOUT_ADMIN_MIN)) return [];
+  if (today >= payday || !isDue(minutes - PAYOUT_ADMIN_MIN, CATCH_UP.payout)) return [];
 
   const worked = (s) => s.employee_id && s.status !== "tentative" && !s.no_time && s.shift_date <= payday;
   const last = new Map(); // сотрудник → его последняя смена до зарплаты
@@ -227,7 +238,7 @@ function planPayout(now, shifts, people, paid) {
   const text = `💵 Последняя смена до зарплаты\n\n${parts.join("\n\n")}`;
   return (people ?? [])
     .filter((p) => p.is_admin && p.is_active !== false && Number(p.tg_id) > 0)
-    .map((p) => ({ chatId: Number(p.tg_id), kind: "payout", text }));
+    .map((p) => ({ employeeId: p.id, chatId: Number(p.tg_id), key: `payout:${today}`, kind: "payout", text }));
 }
 
 // ---------- квест «Посылка» ----------
@@ -242,7 +253,7 @@ const QUEST_NUDGES = [
 
 function planQuest(now, steps, players) {
   const { ymd: today, minutes } = mskNow(now);
-  const slot = inWindow(minutes - QUEST_MORNING) ? "am" : inWindow(minutes - QUEST_EVENING) ? "pm" : null;
+  const slot = isDue(minutes - QUEST_MORNING, CATCH_UP.questAm) ? "am" : isDue(minutes - QUEST_EVENING, CATCH_UP.questPm) ? "pm" : null;
   if (!slot) return [];
   const daily = (steps ?? []).filter((s) => !s.needs_release);
   const lastDay = daily.map((s) => mskNow(new Date(s.open_at)).ymd).sort().pop();
@@ -271,6 +282,7 @@ const API = `https://api.telegram.org/bot${BOT_TOKEN}`;
 
 const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
 
+// "ok" | "blocked" (бот заблокирован, чата нет — повторять бесполезно) | "retry"
 async function sendMessage(chatId, text, reply_markup) {
   try {
     const r = await fetch(`${API}/sendMessage`, {
@@ -278,11 +290,26 @@ async function sendMessage(chatId, text, reply_markup) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", reply_markup }),
     });
-    return r.ok;
+    if (r.ok) return "ok";
+    console.error("sendMessage", chatId, r.status, await r.text());
+    return r.status === 400 || r.status === 403 ? "blocked" : "retry";
   } catch (e) {
     console.error("sendMessage", e);
-    return false;
+    return "retry";
   }
+}
+
+// Записывает в журнал всё разом и возвращает только то, что ещё не отправляли:
+// пересекающиеся запуски крона не пришлют дважды.
+async function claim(messages) {
+  if (!messages.length) return [];
+  const { data, error } = await supabase
+    .from("notification_log")
+    .upsert(messages.map((m) => ({ employee_id: m.employeeId, key: m.key })), { onConflict: "employee_id,key", ignoreDuplicates: true })
+    .select("employee_id, key");
+  if (error) throw error;
+  const fresh = new Set((data ?? []).map((r) => `${r.employee_id} ${r.key}`));
+  return messages.filter((m) => fresh.delete(`${m.employeeId} ${m.key}`));
 }
 
 Deno.serve(async (req) => {
@@ -292,17 +319,25 @@ Deno.serve(async (req) => {
   const now = new Date();
   const { ymd: today } = mskNow(now);
 
+  // дальше 31 дня не нужны ни напоминаниям, ни зарплате, а выборка не упрётся в лимит строк
+  const until = new Date(Date.parse(`${today}T00:00:00Z`) + 31 * 24 * 3600 * 1000).toISOString().slice(0, 10);
   const { data: shifts, error } = await supabase
     .from("shifts")
-    .select("id, shift_date, start_time, end_time, duration_minutes, employee_id, status, no_time, confirm_stage, confirm_answer, pvz:pvz_id(name, marketplace, default_start_time, default_end_time), employees:employee_id(tg_id, full_name, is_active)")
+    .select("id, pvz_id, shift_date, start_time, end_time, duration_minutes, employee_id, status, no_time, confirm_stage, confirm_answer, pvz:pvz_id(name, marketplace, default_start_time, default_end_time), employees:employee_id(tg_id, full_name, is_active)")
     .not("employee_id", "is", null)
-    .gte("shift_date", today);
+    .gte("shift_date", today)
+    .lte("shift_date", until);
   if (error) {
     console.error(error);
     return new Response("error", { status: 500 });
   }
 
-  const { data: settingsRows } = await supabase.from("notification_settings").select("*");
+  // без настроек напоминания ушли бы не в то время — лучше подождать следующего запуска
+  const { data: settingsRows, error: settingsError } = await supabase.from("notification_settings").select("*");
+  if (settingsError) {
+    console.error(settingsError);
+    return new Response("error", { status: 500 });
+  }
 
   // люди для напоминаний о днях рождения; если поля ещё нет в базе — просто пропускаем
   const { data: people } = await supabase
@@ -320,10 +355,13 @@ Deno.serve(async (req) => {
   ];
   let sent = 0;
   const byKind = { reminder: 0, repeat: 0, daily: 0, birthday: 0, payout: 0 };
-  for (const m of messages) {
-    if (await sendMessage(m.chatId, m.text)) {
+  for (const m of await claim(messages)) {
+    const result = await sendMessage(m.chatId, m.text);
+    if (result === "ok") {
       sent++;
       byKind[m.kind]++;
+    } else if (result === "retry") {
+      await supabase.from("notification_log").delete().eq("employee_id", m.employeeId).eq("key", m.key);
     }
   }
 
@@ -334,8 +372,9 @@ Deno.serve(async (req) => {
       .eq("id", m.shiftId).eq("status", "tentative").lt("confirm_stage", m.stage).select("id");
     if (!claimed?.length) continue;
     const kb = { inline_keyboard: [[{ text: "✅ Выйду", callback_data: `tc:y:${m.shiftId}` }, { text: "✖ Не смогу", callback_data: `tc:n:${m.shiftId}` }]] };
-    if (await sendMessage(m.chatId, m.text, kb)) confirms++;
-    else await supabase.from("shifts").update({ confirm_stage: m.stage - 1 }).eq("id", m.shiftId); // не дошло — повторим
+    const result = await sendMessage(m.chatId, m.text, kb);
+    if (result === "ok") confirms++;
+    else if (result === "retry") await supabase.from("shifts").update({ confirm_stage: m.stage - 1 }).eq("id", m.shiftId); // не дошло — повторим
   }
 
   const { data: questSteps } = await supabase.from("quest_steps").select("open_at, needs_release");
@@ -349,8 +388,9 @@ Deno.serve(async (req) => {
     const { data: claimed } = await supabase.from("quest_players").update({ notified: m.key })
       .eq("employee_id", m.employeeId).or(`notified.is.null,notified.neq."${m.key}"`).select("employee_id");
     if (!claimed?.length) continue;
-    if (await sendMessage(m.chatId, m.text)) quest++;
-    else await supabase.from("quest_players").update({ notified: null }).eq("employee_id", m.employeeId);
+    const result = await sendMessage(m.chatId, m.text);
+    if (result === "ok") quest++;
+    else if (result === "retry") await supabase.from("quest_players").update({ notified: null }).eq("employee_id", m.employeeId);
   }
 
   return new Response(JSON.stringify({ quest, confirms, sent, ...byKind }), { headers: { "Content-Type": "application/json" } });

@@ -63,7 +63,7 @@ scripts/              проверки перед коммитом (test-pay.js,
 | `sync-schedule` | **`dynamic-endpoint`** | автоимпорт графика с Яндекс Диска (cron каждые 30 минут и кнопка «Обновить сейчас») |
 | `send-file` | `send-file` | отправка CSV-экспортов в Telegram документом |
 
-`dynamic-endpoint` и `send-monthly-report` в Supabase — обёртки в одну строку: они импортируют код из репозитория по raw-ссылке на конкретный коммит. Чтобы выкатить новую версию: пуш в `main`, затем заменить SHA в обёртке на SHA запушенного коммита (деплой через MCP, только с разрешения; перед этим сверить код по старому SHA с репозиторием, чтобы не затереть правки). У остальных функций не проверял, смотреть через `get_edge_function`.
+`dynamic-endpoint`, `send-monthly-report`, `send-reminders` и `bot-webhook` в Supabase — обёртки в одну строку: они импортируют код из репозитория по raw-ссылке на конкретный коммит. Чтобы выкатить новую версию: пуш в `main`, затем заменить SHA в обёртке на SHA запушенного коммита (деплой через MCP, только с разрешения; перед этим сверить код по старому SHA с репозиторием, чтобы не затереть правки). Код по ссылке упаковывается в момент деплоя (при запуске GitHub не нужен). У остальных функций не проверял, смотреть через `get_edge_function`.
 
 Все деплоятся с `--no-verify-jwt`. Cron-задачи (pg_cron + pg_net): `chat-tick`, `send-shift-reminders`, `sync-schedule`, `send-monthly-report`, `purge-old-shift-data`, `purge-terminated-employees`.
 
@@ -71,7 +71,7 @@ scripts/              проверки перед коммитом (test-pay.js,
 
 - Люди и смены: `employees`, `pvz`, `shifts`, `shift_requests`, `availability_wishes`, `wish_months`
 - Деньги: `bonuses_fines`, `employee_allowances`, `allowance_types`, `pvz_pay_rules`, `employee_pay_rules`, `pay_settings`, `acceptance_bonuses`, `salary_payouts`
-- Бот и чаты: `help_chats`, `help_requests`, `need_requests`, `broadcasts`, `broadcast_replies`, `schedule_checks`, `schedule_check_replies`, `bot_drafts`, `bot_secrets`, `notification_settings`
+- Бот и чаты: `help_chats`, `help_requests`, `need_requests`, `broadcasts`, `broadcast_replies`, `schedule_checks`, `schedule_check_replies`, `bot_drafts`, `bot_secrets`, `notification_settings`, `notification_log` (что уже отправлено)
 - Импорт: `schedule_sync`, `schedule_sync_links`
 - Обучение и квест: `training_access`, `quest_steps`, `quest_players`, `quest_settings`
 
@@ -81,7 +81,7 @@ scripts/              проверки перед коммитом (test-pay.js,
 - **Дубли (две оставшиеся копии, проверять скриптами):**
   - парсер графика: источник `js/sheet-import.js`, копия `supabase/functions/_shared/sheet-import.js` (CLI не пускает импорт за пределы папки функций). Правишь источник, копируешь поверх, запускаешь `node scripts/check-duplicates.js`
   - расчёт оплаты: источник `js/pay.js`, копия логики в `send-monthly-report/index.ts` (отчёт 28-го). Ставки и запасной `FIXED_PAY` сверяет `node scripts/test-pay.js` (падает, если копия разошлась), остальное при правке `pay.js` повторять в отчёте вручную
-- Перед коммитом: `node scripts/test-pay.js && node scripts/test-pay-editor.js && node scripts/test-shift-clock.js && node scripts/test-payout.js && node scripts/test-plus.js && node scripts/check-duplicates.js`.
+- Перед коммитом: `node scripts/test-pay.js && node scripts/test-pay-editor.js && node scripts/test-shift-clock.js && node scripts/test-payout.js && node scripts/test-plus.js && node scripts/test-reminders.js && node scripts/check-duplicates.js`.
 - Фиксированные суммы за смены по промежуткам живут в БД (`pvz_pay_rules`, миграция `sql/migration_pay_rules_fixed.sql`), админ правит их в админке (Управление ПВЗ → «Фикс. суммы») и в мини-приложении (Управление ПВЗ → карточка «Тариф» ПВЗ); форма и проверки общие, `js/pay-editor.js`. Правило действует для смен с даты `valid_from`; несколько записей на один промежуток = история тарифа. Встроенный `FIXED_PAY` в `js/pay.js` — только запасной вариант на случай, если правила не загрузились: новые тарифы туда не вносить.
 - Личные фикс. суммы сотрудника (`employee_pay_rules`, сильнее общего правила ПВЗ, стажёров не касаются) правят админы в форме «Изменить сотрудника» (админка и мини-приложение, сворачиваемый блок «Личные ставки», `PayEditor.personalHtml`); сохраняются вместе с формой. Сотруднику блок не показывается (форму правки видят только админы), но RLS даёт ему читать свои строки: без них мини-приложение не посчитало бы его собственную зарплату.
 - Общие ставки (250/200 ₽/ч, вечерний час 17, стажёр 2700/200) живут в `pay_settings` с историей по датам (`sql/migration_pay_settings.sql`): запись действует для смен с `valid_from`, берётся самая поздняя не позже даты смены. Правят админы в админке и в мини-приложении (Управление ПВЗ → «Общие ставки»). Константы `RATE_*`/`TRAINEE_*` в `js/pay.js` и `send-monthly-report` — только значения по умолчанию, если настройки не загрузились; `settingsOn` есть в обоих местах, `test-pay.js` сверяет их поведение.

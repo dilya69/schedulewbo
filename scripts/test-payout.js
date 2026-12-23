@@ -53,6 +53,8 @@ assert.ok(today.includes("Сегодня") && today.includes("Женя") && toda
 const eve = text("2026-12-21T10:00");
 assert.ok(eve.includes("Завтра") && eve.includes("Женя") && !eve.includes("Сегодня"));
 assert.ok(!text("2026-12-22T10:00", new Set(["1"])).includes("Женя"));
-assert.strictEqual(text("2026-12-22T12:00"), "");
+assert.strictEqual(text("2026-12-22T09:00"), "");
+assert.ok(text("2026-12-22T12:00")); // пропущенный в 10:00 запуск досылаем
+assert.strictEqual(text("2026-12-22T22:00"), "");
 assert.strictEqual(planPayout(at("2026-12-30T10:00"), [shift("1", "Женя", "2026-12-31")], [admin]).length, 0);
 console.log("payout: ok");

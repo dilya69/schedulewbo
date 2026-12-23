@@ -31,6 +31,7 @@ js/shift-clock.js     фаза смены «сейчас» для карточе
 js/payout.js          «Когда выдать зарплату» (чистая логика, тест: scripts/test-payout.js); дни зарплаты повторены в send-reminders
 js/acceptance.js      расчёт «Приёмки WB» (чистая логика без DOM и Supabase)
 js/quest.js, css/quest.css      квест для корпоратива
+game.html            новогодняя игра из квеста (бот присылает по слову «1922»)
 js/tour.js, css/tour.css        туториал (кнопка «Туториал» в профиле): тур с подсветкой, сценарии для сотрудника и админа, песочница
 js/xmas-eve.js, css/newyear.css, css/xmas-eve.css      новогодние темы
 js/training-3d.js, js/gl3d.js, css/training.css        обучающая игра

@@ -26,6 +26,8 @@ const BOT_TOKEN = Deno.env.get("BOT_TOKEN")!;
 const WEBAPP_URL = Deno.env.get("WEBAPP_URL")!;
 // Страница админки для компьютера (admin.html рядом с index.html). Можно переопределить секретом ADMIN_URL.
 const ADMIN_URL = Deno.env.get("ADMIN_URL") ?? new URL("admin.html", WEBAPP_URL).toString();
+// Новогодняя игра из квеста (game.html рядом с index.html)
+const GAME_URL = new URL("game.html", WEBAPP_URL).toString();
 // Страница обучающей игры (training.html рядом с index.html). Можно переопределить секретом TRAINING_URL.
 const TRAINING_URL = Deno.env.get("TRAINING_URL") ?? new URL("training.html", WEBAPP_URL).toString();
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -1913,6 +1915,14 @@ Deno.serve(async (req) => {
 
     const chatId = msg.chat.id;
     const text: string = msg.text ?? "";
+
+    // квест для корпоратива: ответ «1922» открывает игру (сам ответ и есть пароль)
+    if (text.trim() === "1922") {
+      await sendMessage(chatId, "🎄 Верно! Вас ждёт новогоднее испытание.", {
+        reply_markup: { inline_keyboard: [[{ text: "🎮 Играть", web_app: { url: GAME_URL } }]] },
+      });
+      return new Response("ok");
+    }
 
     // админ пишет текст рассылки (после выбора получателей)
     if (text && !text.startsWith("/") && ![BTN_SCHEDULE, BTN_MY, BTN_SEEN, BTN_LOST, BTN_BCAST, BTN_ADMIN, BTN_TRAIN].includes(text)) {

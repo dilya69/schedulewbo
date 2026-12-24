@@ -1758,3 +1758,15 @@ button.sat-body:active { transform: none; scale: 0.94; }
 .pay-settings-card .ps-sum { margin-top: 2px; font-size: 11px; line-height: 1.4; color: var(--text-secondary); }
 .pay-settings-card button { flex-shrink: 0; display: flex; border: none; background: none; padding: 4px; color: #ff9500; cursor: pointer; }
 .pay-settings-card button svg { width: 16px; height: 16px; }
+
+/* Зарплата сотрудника по выплатам (шторка из карточки) */
+.pay-total { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 16px; border: 1.5px solid var(--accent); background: rgba(var(--accent-rgb), .14); color: var(--text); }
+.pay-total span { display: block; font-size: 13px; font-weight: 600; }
+.pay-total small { display: block; font-size: 11px; color: var(--text-secondary); }
+.pay-total b { font-size: 22px; white-space: nowrap; }
+.pay-half-head, .pay-half-extra { display: flex; justify-content: space-between; gap: 10px; color: var(--text); }
+.pay-half-head { font-weight: 700; font-size: 14px; padding: 0 12px; margin: 16px 0 8px; }
+.pay-half-extra { font-size: 13px; padding: 9px 12px; border-radius: 14px; border: 1px dashed var(--border); }
+.profile-income-item.pay-card, .profile-income-item.pay-card:last-child { padding: 9px 12px; margin-bottom: 6px; border: 1.5px solid transparent; border-radius: 14px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.profile-income-item.pay-card.pay-last { border-color: var(--accent); background: rgba(var(--accent-rgb), .14); }
+.pay-last-tag { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--accent); color: var(--accent-contrast); }

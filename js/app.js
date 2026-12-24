@@ -2219,28 +2219,43 @@ const App = (() => {
     filterEmployees(); // перерисовка не должна сбрасывать поиск и фильтры
   }
 
+  // Зарплата сотрудника за месяц по выплатам: 1–15 и 16–конец. Суммы — те же, что в «Когда выдать»;
+  // подсвечена последняя смена перед каждым днём зарплаты (правило — js/payout.js).
   function openEmployeeScheduleModal(employeeId) {
-    const name = state.employees.find((e) => e.id === employeeId)?.full_name || "";
-    const shifts = state.shifts
+    const e = state.employees.find((x) => x.id === employeeId);
+    if (!e) return;
+    const all = state.shifts
       .filter((s) => s.employee_id === employeeId)
       .sort((a, b) => a.shift_date.localeCompare(b.shift_date));
 
-    let total = 0;
-    const rows = shifts.map((s) => {
+    const row = (s, isLast, payday) => {
       const pvz = state.pvz.find((p) => p.id === s.pvz_id);
-      const amount = shiftAmount(s, pvz);
-      total += amount;
-      const dateLabel = fmtDMYW(s.shift_date);
-      return `<div class="profile-income-item">
-        <div class="left"><div class="title"><i data-lucide="building-2"></i> ${escapeHtml(pvz?.name || "—")}</div><div class="desc">${dateLabel}, ${shiftTimeLabel(s)}</div></div>
-        <div class="right">${fmtRub(amount)}</div>
+      return `<div class="profile-income-item pay-card${isLast ? " pay-last" : ""}">
+        <div class="left"><div class="title"><i data-lucide="building-2"></i> ${escapeHtml(pvz?.name || "—")}</div><div class="desc">${fmtDMYW(s.shift_date)}, ${shiftTimeLabel(s)}</div>
+        ${isLast ? `<span class="pay-last-tag">последняя перед зарплатой ${payday.slice(8, 10)}.${payday.slice(5, 7)}</span>` : ""}</div>
+        <div class="right">${fmtRub(shiftAmount(s, pvz))}</div>
       </div>`;
+    };
+    const line = (label, sum, cls) => `<div class="${cls}"><span>${label}</span><span>${fmtRub(sum)}</span></div>`;
+
+    const halves = ["first", "second"].map((half) => {
+      const { empShifts, base, amount } = salaryOf(e, half);
+      const extra = amount - base; // бонусы, штрафы, тикеты, приёмка
+      if (!empShifts.length && !extra) return "";
+      const info = Payout.info(all, state.year, state.month, half);
+      const rows = all.filter((s) => empShifts.includes(s))
+        .map((s) => row(s, s.shift_date === info.date && Pay.isWorked(s), info.payday)).join("");
+      const title = half === "first" ? "1–15" : `16–${Payout.payDay(state.year, state.month, half).slice(8)}`;
+      return line(title, amount, "pay-half-head") + rows
+        + (Math.abs(extra) >= 0.005 ? line("Бонусы, штрафы, надбавки", extra, "pay-half-extra") : "");
     }).join("");
 
-    openModal(`График: ${name} — ${MONTHS[state.month]} ${state.year}`, `
-      ${rows || '<div class="center-msg">В этом месяце смен нет</div>'}
-      ${shifts.length ? `<div style="display:flex; justify-content:space-between; font-weight:700; font-size:14px; padding:10px 0 2px; color:var(--text); border-top:1px solid var(--border); margin-top:6px;"><span>${shifts.filter(Pay.isWorked).length} смен, итого${state.employee.is_admin && Pay.marksLabel(shifts) ? " · " + Pay.marksLabel(shifts) : ""}</span><span>${fmtRub(total)}</span></div>` : ""}
-    `, null);
+    const marks = state.employee.is_admin ? Pay.marksLabel(all) : "";
+    const total = `<div class="pay-total"><div><span>Всего за ${MONTHS[state.month].toLowerCase()}</span>
+      <small>${all.filter(Pay.isWorked).length} смен${marks ? " · " + marks : ""}</small></div><b>${fmtRub(salaryOf(e, "full").amount)}</b></div>`;
+    openModal(`График: ${e.full_name} — ${MONTHS[state.month]} ${state.year}`, halves
+      ? total + halves
+      : '<div class="center-msg">В этом месяце смен нет</div>', null);
   }
 
   async function grantAccess(id) {

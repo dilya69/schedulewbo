@@ -11,6 +11,10 @@ for (const t of ["Женя*", "Женя *"]) assert.deepStrictEqual([parseCell(t
 assert.strictEqual(parseCell("Женя* с 17").kind, "error");
 assert.deepStrictEqual([parseCell("Тася с 17?").name, parseCell("Тася с 17?").tentative], ["Тася", true]);
 
+// заглавная «С» после имени — фамилия, строчная «с» без времени — сомнение
+for (const [t, name, maybe] of [["Саша С", "Саша С", false], ["Саша С?", "Саша С", true], ["Саша С с 17", "Саша С", false], ["Саша с", "Саша", true], ["Катя с/до", "Катя", true], ["Яна ДО", "Яна", true]])
+  assert.deepStrictEqual([parseCell(t).name, parseCell(t).tentative], [name, maybe], t);
+
 const pvz = { id: "p", name: "Тест", full_shift_pay: 3000, default_start_time: "09:00:00", default_end_time: "21:00:00" };
 const ctx = { employee: () => ({}), firstShiftDate: () => null, fixedRules: () => [] };
 const full = { shift_date: "2026-12-10", start_time: "09:00", end_time: "21:00", status: "confirmed" };

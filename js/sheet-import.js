@@ -56,8 +56,9 @@ const SheetImport = (() => {
     if (/^\?+$/.test(s)) s = "?";
     let tentative = false;
     if (s !== "?" && !/^\?\s/.test(s) && s.includes("?")) { tentative = true; s = clean(s.replace(/\?+/g, " ")); }
-    // «с» или «до» без времени («Яна до», «Катя с/до») — тоже сомнение, а не запись
-    const dangling = /\s+(?:[сc]|до)(?:\s*\/\s*(?:[сc]|до))?$/i;
+    // «с» или «до» без времени («Яна до», «Катя с/до») — тоже сомнение, а не запись.
+    // Только строчная «с»: заглавная — первая буква фамилии («Саша С» — не то же, что «Саша»)
+    const dangling = /\s+(?:[сc]|[Дд][Оо])(?:\s*\/\s*(?:[сc]|[Дд][Оо]))?$/;
     if (dangling.test(s)) { tentative = true; s = s.replace(dangling, "").trim(); }
     if (tentative) s = s.replace(/\s+[сc]\s+(?=до\s*\d)/i, " "); // «Катя с? до 15» -> «Катя до 15»
 

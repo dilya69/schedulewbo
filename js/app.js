@@ -341,6 +341,10 @@ const App = (() => {
 
   // иконка lucide (после вставки в DOM нужен refreshIcons)
   const ico = (name) => `<i data-lucide="${name}"></i>`;
+  // «*» (смена без времени, только надбавка) на экране — звезда lucide; в CSV и сообщениях остаётся текстом
+  const STAR = '<i data-lucide="star" class="star-mark"></i>';
+  const markHtml = (s) => Pay.nameMark(s, state.employee.is_admin).replace("*", STAR);
+  const marksHtml = (shifts) => Pay.marksLabel(shifts).replace(/звёзд(очка|очки|очек)/, STAR);
   // название ПВЗ в списках: в самом названии уже бывает «WB» или «Ozon», второй раз не дописываем
   const pvzLabel = (p) => {
     const mp = p.marketplace === "wb" ? "WB" : "Ozon";
@@ -959,7 +963,7 @@ const App = (() => {
       return `<div class="tw-row${phase === "over" ? " done" : ""}"${emp ? ` onclick="App.goToEmployee('${emp.id}')"` : ""}>
         <span class="tw-ava" style="background:${colorForName(name)}">${ava}</span>
         <span class="tw-main">
-          <span class="tw-name">${escapeHtml(name + Pay.nameMark(s, state.employee.is_admin))}${phase === "going" ? `<span class="tw-live" title="Сейчас на смене"></span>` : ""}</span>
+          <span class="tw-name">${escapeHtml(name) + markHtml(s)}${phase === "going" ? `<span class="tw-live" title="Сейчас на смене"></span>` : ""}</span>
           <span class="tw-time">${ico("clock")}${shiftTimeLabel(s)}</span>
         </span>
         ${tgUsername ? `<button type="button" class="tw-chat" onclick="event.stopPropagation(); App.openChat('${tgUsername}')" aria-label="Написать">${ico("message-circle")}</button>` : ""}
@@ -1090,7 +1094,7 @@ const App = (() => {
       const isMine = shift.employee_id === state.employee.id;
       const empName = shift.employees?.full_name || "?";
       const clash = state.isAdminView && clashShiftIds().has(shift.id);
-      return `<span class="pc-sh ${isMine ? "mine" : ""} ${clash ? "clash" : ""} ${shift.status === "tentative" ? "maybe" : ""}" style="--pc:${colorForName(empName)};"><b class="name-chip">${escapeHtml(empName + Pay.nameMark(shift, state.employee.is_admin))}</b>${time}</span>`;
+      return `<span class="pc-sh ${isMine ? "mine" : ""} ${clash ? "clash" : ""} ${shift.status === "tentative" ? "maybe" : ""}" style="--pc:${colorForName(empName)};"><b class="name-chip">${escapeHtml(empName) + markHtml(shift)}</b>${time}</span>`;
     }
     const act = shift.status === "pending" && state.isAdminView
       ? `App.openShiftRequestsModal('${shift.id}')`
@@ -1628,7 +1632,7 @@ const App = (() => {
         const emp = state.employees.find((e) => e.id === s.employee_id);
         const user = safeUser(emp?.tg_username);
         return `<div class="day-shift-row" onclick="App.goToEmployee('${s.employee_id}')">
-          <div class="left">${ico("user-round")}<span class="dsr-name">${escapeHtml((s.employees?.full_name || "—") + Pay.nameMark(s, state.employee.is_admin))}</span><span class="dsr-time">${timeLabel}</span></div>
+          <div class="left">${ico("user-round")}<span class="dsr-name">${escapeHtml(s.employees?.full_name || "—") + markHtml(s)}</span><span class="dsr-time">${timeLabel}</span></div>
           ${user ? `<button type="button" class="dsr-chat" onclick="event.stopPropagation(); App.openChat('${user}')" aria-label="Написать">${ico("message-circle")}</button>` : ""}
         </div>`;
       }
@@ -1658,7 +1662,7 @@ const App = (() => {
     const rowsHtml = dayShifts.map((s) => {
       let label, clickAttr;
       if (s.employee_id) {
-        label = escapeHtml((s.employees?.full_name || "—") + Pay.nameMark(s, state.employee.is_admin));
+        label = escapeHtml(s.employees?.full_name || "—") + markHtml(s);
         clickAttr = `App.openShiftForm('${pvzId}', '${dStr}', '${s.id}')`;
       } else if (s.status === "pending") {
         const cnt = state.requests.filter((r) => r.shift_id === s.id).length;
@@ -2119,7 +2123,7 @@ const App = (() => {
       return `<div class="my-shift-card${go}" style="border-left-color:${pvzColor};">
         <div class="info">
           <div class="pzv-name"><i data-lucide="building-2"></i> ${escapeHtml(pvzName)}</div>
-          <div class="date-time">${dateLabel} • ${shiftTimeLabel(it.shift || { start_time: it.start, end_time: it.end })}${it.shift && state.employee.is_admin ? " " + Pay.nameMark({ plus: it.shift.plus, no_time: it.shift.no_time }, true) : ""}</div>
+          <div class="date-time">${dateLabel} • ${shiftTimeLabel(it.shift || { start_time: it.start, end_time: it.end })}${it.shift && state.employee.is_admin ? " " + markHtml({ plus: it.shift.plus, no_time: it.shift.no_time }) : ""}</div>
           ${it.pending ? `<div class="status-badge pending"><i data-lucide="clock"></i> Заявка отправлена</div>` : ""}
         </div>
         ${go ? ico("calendar-days") : ""}
@@ -2231,7 +2235,7 @@ const App = (() => {
     const row = (s, isLast, payday) => {
       const pvz = state.pvz.find((p) => p.id === s.pvz_id);
       return `<div class="profile-income-item pay-card${isLast ? " pay-last" : ""}">
-        <div class="left"><div class="title"><i data-lucide="building-2"></i> ${escapeHtml(pvz?.name || "—")}</div><div class="desc">${fmtDMYW(s.shift_date)}, ${shiftTimeLabel(s)}</div>
+        <div class="left"><div class="title"><i data-lucide="building-2"></i> ${escapeHtml(pvz?.name || "—")}${s.no_time && state.employee.is_admin ? " " + STAR : ""}</div><div class="desc">${fmtDMYW(s.shift_date)}, ${shiftTimeLabel(s)}</div>
         ${isLast ? `<span class="pay-last-tag">последняя перед зарплатой ${payday.slice(8, 10)}.${payday.slice(5, 7)}</span>` : ""}</div>
         <div class="right">${fmtRub(shiftAmount(s, pvz))}</div>
       </div>`;
@@ -2250,9 +2254,11 @@ const App = (() => {
         + (Math.abs(extra) >= 0.005 ? line("Бонусы, штрафы, надбавки", extra, "pay-half-extra") : "");
     }).join("");
 
-    const marks = state.employee.is_admin ? Pay.marksLabel(all) : "";
+    const marks = state.employee.is_admin ? marksHtml(all).replace(/(<\/i>) \([^)]*\)/, "$1") : "";
+    const n = all.filter(Pay.isWorked).length;
+    const word = n % 10 === 1 && n % 100 !== 11 ? "смена" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "смены" : "смен";
     const total = `<div class="pay-total"><div><span>Всего за ${MONTHS[state.month].toLowerCase()}</span>
-      <small>${all.filter(Pay.isWorked).length} смен${marks ? " · " + marks : ""}</small></div><b>${fmtRub(salaryOf(e, "full").amount)}</b></div>`;
+      <small>${n} ${word}${marks ? " · " + marks : ""}</small></div><b>${fmtRub(salaryOf(e, "full").amount)}</b></div>`;
     openModal(`График: ${e.full_name} — ${MONTHS[state.month]} ${state.year}`, halves
       ? total + halves
       : '<div class="center-msg">В этом месяце смен нет</div>', null);
@@ -2833,7 +2839,7 @@ const App = (() => {
           <div class="right">${myAcc > 0 ? "+" : "−"}${fmtRub(Math.abs(myAcc))}</div>
         </div>`);
     }
-    const marks = state.employee.is_admin ? Pay.marksLabel(myShifts) : "";
+    const marks = state.employee.is_admin ? marksHtml(myShifts) : "";
     if (marks) confirmedRows.push(`<div class="profile-income-item"><div class="left"><div class="title"><i data-lucide="plus"></i> Отметки</div><div class="desc">${marks}</div></div></div>`);
     const rows = pendingRows.concat(confirmedRows);
 
@@ -3054,7 +3060,7 @@ const App = (() => {
       if (fineSum) parts.push(`штрафа −${fmtRub(fineSum)}`);
       const withNote = parts.length ? `<div class="details" style="color:var(--accent);">с учётом ${parts.join(", ")}</div>` : "";
       const workedN = empShifts.filter(Pay.isWorked).length;
-      const pluses = Pay.marksLabel(empShifts);
+      const pluses = marksHtml(empShifts);
       totalShiftsAll += workedN;
 
       const empPvzIds = new Set(empShifts.map((s) => s.pvz_id));

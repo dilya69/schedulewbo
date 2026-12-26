@@ -318,3 +318,14 @@ textarea.fld,.bcta{width:100%;box-sizing:border-box;font-family:inherit;line-hei
 .prow{padding:8px 0;border-top:1px solid var(--line)}.prow b{white-space:nowrap}.prow{align-items:center;min-height:47px}.prow span{flex:1;min-width:0}
 .phead.done{color:#15803D}.pgroup.done .prow{opacity:.6}
 .pbtn{flex-shrink:0;width:30px;height:30px;border:1px solid var(--line);border-radius:50%;background:#fff;cursor:pointer;font-weight:700}.pbtn:hover{background:var(--bg)}
+/* ---- автографик ---- */
+.arow{display:flex;align-items:center;gap:8px;margin-top:6px}
+.arow>span{flex:1;min-width:0;font-size:13px}.arow>span.ad{flex:0 0 22px;font-weight:700}
+.mbody .arow>select,.mbody .arow>input{flex:1;min-width:0;width:auto;padding:8px 9px;font-size:13px}
+.mbody .arow>span+select{flex:0 0 130px}
+.mbody .arow>span.ad+select{flex:1}
+.mbody .arow input[hidden]{display:none}
+.mbody .abusy{flex-wrap:wrap}
+.mbody .abusy input[type=time]{flex:1 1 38%;padding:8px 9px}
+.mbody .abusy .ab-from{margin-left:30px}
+.anum{flex:none;width:80px}

@@ -762,6 +762,27 @@ const Api = (() => {
     return !!data;
   }
 
+  // ---------- АВТОГРАФИК (только админы) ----------
+  async function getAutoStaff() {
+    const { data, error } = await client.from("auto_staff").select("*");
+    if (error) throw error;
+    return data || [];
+  }
+  async function saveAutoStaff(row) {
+    const { error } = await client.from("auto_staff").upsert({ ...row, updated_at: new Date().toISOString() });
+    if (error) throw error;
+  }
+  async function getAutoPvz() {
+    const { data, error } = await client.from("auto_pvz").select("*");
+    if (error) throw error;
+    return data || [];
+  }
+  async function saveAutoPvz(rows) {
+    const updated_at = new Date().toISOString();
+    const { error } = await client.from("auto_pvz").upsert(rows.map((r) => ({ ...r, updated_at })));
+    if (error) throw error;
+  }
+
   // ---------- КВЕСТ ----------
   async function questCall(fn, args) {
     if (!client || !currentEmployee) return null;
@@ -772,6 +793,7 @@ const Api = (() => {
 
   return {
     questCall,
+    getAutoStaff, saveAutoStaff, getAutoPvz, saveAutoPvz,
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe,
     getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, getPaySettings, addPaySetting, updatePaySetting, deletePaySetting, bulkCreateFreeMonth,

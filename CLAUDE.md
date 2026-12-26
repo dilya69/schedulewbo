@@ -71,6 +71,7 @@ scripts/              проверки перед коммитом (test-pay.js,
 
 - Люди и смены: `employees`, `pvz`, `shifts`, `shift_requests`, `availability_wishes`, `wish_months`
 - Деньги: `bonuses_fines`, `employee_allowances`, `allowance_types`, `pvz_pay_rules`, `employee_pay_rules`, `pay_settings`, `acceptance_bonuses`, `salary_payouts`
+- Автографик: `auto_staff`, `auto_pvz` (настройки, только админы; раздел `js/admin-auto.js`, алгоритма пока нет)
 - Бот и чаты: `help_chats`, `help_requests`, `need_requests`, `broadcasts`, `broadcast_replies`, `schedule_checks`, `schedule_check_replies`, `bot_drafts`, `bot_secrets`, `notification_settings`, `notification_log` (что уже отправлено)
 - Импорт: `schedule_sync`, `schedule_sync_links`
 - Обучение и квест: `training_access`, `quest_steps`, `quest_players`, `quest_settings`

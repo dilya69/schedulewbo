@@ -27,6 +27,16 @@
     return `с ${t(s.start)} до ${t(s.end)}`;
   };
 
+  // сколько стоит смена черновика по действующим тарифам
+  const money = (s) => A.pay.shiftAmount({ pvz_id: s.pvz_id, shift_date: s.date, start_time: s.start, end_time: s.end, employee_id: s.employee_id, status: "confirmed" }, S.pvz.find((p) => p.id === s.pvz_id));
+
+  function paydayBlock() {
+    const days = AutoPlan.paydays(M.year, M.month);
+    const rows = AutoPlan.topPaid(M.draft, money).map((t) => `<tr><td><b>${esc(shortName(t.id))}</b></td><td class="num">${A.pay.rub(t.sum)}</td>
+      ${days.map((d) => `<td class="num">${M.draft.some((s) => s.employee_id === t.id && s.date === d) ? '<span class="pos">✓ на смене</span>' : '<span class="dash">—</span>'}</td>`).join("")}</tr>`).join("");
+    return `<div class="card tcard" style="max-width:900px;margin-bottom:16px"><table class="tbl pay"><thead><tr><th>Самые большие зарплаты</th><th class="num">За смены</th>${days.map((d) => `<th class="num">${Number(d.slice(8))}-е</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+
   async function load() {
     const prev = (n) => { const d = new Date(M.year, M.month - n, 1); return Api.getShiftsForMonth(d.getFullYear(), d.getMonth()); };
     const [wishes, a, b, existing, draft] = await Promise.all([
@@ -91,7 +101,7 @@
     return `${head()}<div class="sum"><span class="pill">${M.draft.length - res.free} смен</span><span class="pill ${res.free ? "att" : "attok"}">${res.free ? `Не закрыто: ${res.free}` : "✓ Всё закрыто"}</span>${res.bad.size ? `<span class="pill att">⚠ Нарушений: ${res.bad.size}</span>` : ""}</div>
       <div class="chips">${tabs}</div>
       <div class="card calbox" style="max-width:1200px;margin-bottom:16px"><div class="grid" style="margin-bottom:6px">${["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((x) => `<div class="dow">${x}</div>`).join("")}</div><div class="grid">${cells}</div></div>
-      <div class="card tcard" style="max-width:900px"><table class="tbl pay"><thead><tr><th>Сотрудник</th><th class="num">Полных</th><th class="num">Неполных</th><th class="num">Было в среднем</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${paydayBlock()}<div class="card tcard" style="max-width:900px"><table class="tbl pay"><thead><tr><th>Сотрудник</th><th class="num">Полных</th><th class="num">Неполных</th><th class="num">Было в среднем</th></tr></thead><tbody>${rows}</tbody></table></div>
       ${lost.length ? `<div class="mut" style="margin-top:10px">Не участвуют, нет настроек и прошлых смен: ${lost.map((s) => esc(s.name)).join(", ")}</div>` : ""}`;
   }
 
@@ -117,7 +127,7 @@
     M.busy = true;
     try {
       await auto.enter(); await load(); // свежие настройки и пожелания
-      const shifts = AutoPlan.build({ year: M.year, month: M.month, places: auto.T.pvz, ...input() });
+      const shifts = AutoPlan.build({ year: M.year, month: M.month, places: auto.T.pvz, money, ...input() });
       await store(shifts);
       A.closeModal(); A.render(); toast("✅ Черновик готов");
     } catch (e) { toast("🚫 " + (e.message || e)); }

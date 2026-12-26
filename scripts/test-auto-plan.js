@@ -43,4 +43,13 @@ assert.strictEqual(r.filter((s) => s.start === "17:00").length, 28);
 const c = AutoPlan.check({ shifts: [{ pvz_id: "a", date: "2027-02-03", employee_id: "k", start: "09:00", end: "21:00" }], pvz, history: [], staff: [man("k", { full_count: 2, full_exact: true })], wishes: new Map([["k", { 3: { t: "off" } }]]) });
 assert.strictEqual(c.bad.get(0), "просил выходной");
 assert.strictEqual(c.rows[0].short, true);
+// крупные зарплаты — по возможности на смене 15-го и в последний день, без смены числа смен
+const dear = (s) => (s.employee_id === "k" ? 100 : 1);
+const team = "kabcdefghijklmn".split("").map((id) => man(id, { full_count: 2 }));
+r = run(team, { money: dear });
+for (const day of AutoPlan.paydays(2027, 1)) assert.ok(r.some((s) => s.date === day && s.employee_id === "k"), day);
+assert.strictEqual(r.filter((s) => s.employee_id === "k").length, 2);
+// запреты сильнее: выходной 15-го не отменяется
+r = run(team, { money: dear, wishes: new Map([["k", { 15: { t: "off" } }]]) });
+assert.ok(!r.some((s) => s.date === "2027-02-15" && s.employee_id === "k"));
 console.log("OK   автографик");

@@ -96,7 +96,51 @@ const AutoPlan = (() => {
     return [w?.from, b?.t === "range" ? b.from : null].filter(Boolean).sort().pop() || null;
   }
 
-  function build({ year, month, pvz, places, staff, wishes, history }) {
+  // Зарплату выдают наличкой 15-го и в последний день месяца: тем, кому выходит больше всех,
+  // по возможности ставим смену в эти дни, чтобы не возить крупные суммы отдельно
+  const TOP = 10;
+  const paydays = (year, month) => [isoDate(year, month, 15), isoDate(year, month, new Date(year, month + 1, 0).getDate())];
+
+  // [{id, sum}] — кому по этим сменам выходит больше всех. money(shift) считает сумму смены
+  function topPaid(shifts, money) {
+    const sum = new Map();
+    for (const s of shifts) if (s.employee_id) sum.set(s.employee_id, (sum.get(s.employee_id) || 0) + money(s));
+    return [...sum].map(([id, v]) => ({ id, sum: v })).sort((a, b) => b.sum - a.sum || a.id.localeCompare(b.id)).slice(0, TOP);
+  }
+
+  // Меняемся сменами: получатель крупной суммы берёт чужую смену в день зарплаты и отдаёт свою такую же.
+  // Число смен у обоих не меняется, запреты не нарушаются; не выходит — оставляем как есть
+  function favorPayday(out, { year, month, pvz, people, wishes, money }) {
+    const byPvz = new Map(pvz.map((p) => [p.id, p]));
+    const who = new Map(people.map((w) => [w.id, w]));
+    const kind = (s) => (isFull({ start_time: s.start, end_time: s.end }, byPvz.get(s.pvz_id)) ? "full" : "part");
+    const top = topPaid(out, money).map((t) => t.id);
+    const days = paydays(year, month);
+    const busy = (id, date) => out.some((s) => s.employee_id === id && s.date === date);
+    const can = (id, s) => !blocked(who.get(id), s.date, s.pvz_id, s.start, s.end, wishes.get(id));
+    const wanted = (id, s) => !!wishes.get(id)?.[Number(s.date.slice(8, 10))];
+    for (const day of days) {
+      // по убыванию суммы: у тех, кому выходит меньше, смену в этот день забрать можно
+      for (const [i, id] of top.entries()) {
+        if (busy(id, day)) continue;
+        const higher = top.slice(0, i);
+        let found = null, cost = Infinity;
+        for (const s of out) {
+          if (s.date !== day || !s.employee_id || higher.includes(s.employee_id) || !can(id, s)) continue;
+          const other = s.employee_id;
+          for (const t of out) {
+            if (t.employee_id !== id || days.includes(t.date) || kind(t) !== kind(s) || busy(other, t.date) || !can(other, t)) continue;
+            // чем меньше задетых пожеланий и смены пункта, тем лучше
+            const c = (wanted(id, t) ? 2 : 0) + (wanted(other, s) ? 2 : 0) + (t.pvz_id !== s.pvz_id ? 1 : 0);
+            if (c < cost) { cost = c; found = [s, t, other]; }
+          }
+        }
+        if (found) { const [s, t, other] = found; s.employee_id = id; t.employee_id = other; }
+      }
+    }
+  }
+
+  function build({ year, month, pvz, places, staff, wishes, history, money = () => 1 }) {
     const hist = learn(history, pvz);
     const people = staff.map((s) => profile(s, hist)).sort((a, b) => a.name.localeCompare(b.name, "ru"));
     const count = new Map(people.map((p) => [p.id, { full: 0, part: 0, days: new Set() }]));
@@ -174,6 +218,7 @@ const AutoPlan = (() => {
         else put(pick, null, kind, pick.start, pick.end);
       }
     }
+    favorPayday(out, { year, month, pvz, people, wishes, money });
     out.sort((a, b) => a.date.localeCompare(b.date) || a.pvz_id.localeCompare(b.pvz_id) || a.start.localeCompare(b.start));
     return out;
   }
@@ -208,7 +253,7 @@ const AutoPlan = (() => {
     return { bad, free, rows };
   }
 
-  return { build, check, learn, blocked, isoDate, weekday };
+  return { build, check, learn, blocked, topPaid, paydays, isoDate, weekday };
 })();
 
 if (typeof module !== "undefined") module.exports = AutoPlan;

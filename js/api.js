@@ -783,6 +783,21 @@ const Api = (() => {
     if (error) throw error;
   }
 
+  // черновик графика на месяц (month — "YYYY-MM-01")
+  async function getAutoDraft(month) {
+    const { data, error } = await client.from("auto_drafts").select("shifts, updated_at").eq("month", month).maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+  async function saveAutoDraft(month, shifts) {
+    const { error } = await client.from("auto_drafts").upsert({ month, shifts, updated_at: new Date().toISOString() });
+    if (error) throw error;
+  }
+  async function deleteAutoDraft(month) {
+    const { error } = await client.from("auto_drafts").delete().eq("month", month);
+    if (error) throw error;
+  }
+
   // ---------- КВЕСТ ----------
   async function questCall(fn, args) {
     if (!client || !currentEmployee) return null;
@@ -793,7 +808,7 @@ const Api = (() => {
 
   return {
     questCall,
-    getAutoStaff, saveAutoStaff, getAutoPvz, saveAutoPvz,
+    getAutoStaff, saveAutoStaff, getAutoPvz, saveAutoPvz, getAutoDraft, saveAutoDraft, deleteAutoDraft,
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe,
     getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, getPaySettings, addPaySetting, updatePaySetting, deletePaySetting, bulkCreateFreeMonth,

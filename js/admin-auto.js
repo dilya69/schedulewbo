@@ -154,14 +154,22 @@
     }
   });
 
+  // вкладка «Месяц» живёт в admin-auto-month.js
+  A.auto = { T, people, pvzName, enter };
+
   A.section("auto", {
-    enter,
+    enter: async () => { await enter(); if (T.tab === "month") await A.auto.month.enter(); },
     view: () => `<div class="head"><h1>Автографик</h1><div class="seg">
+        <button class="${T.tab === "month" ? "on" : ""}" data-act="auto-tab:month">Месяц</button>
         <button class="${T.tab === "staff" ? "on" : ""}" data-act="auto-tab:staff">Сотрудники</button>
         <button class="${T.tab === "pvz" ? "on" : ""}" data-act="auto-tab:pvz">Пункты</button></div></div>
-      ${T.tab === "staff" ? staffView() : pvzView()}`,
+      ${T.tab === "month" ? A.auto.month.view() : T.tab === "staff" ? staffView() : pvzView()}`,
   });
-  A.act("auto-tab", (tab) => { T.tab = tab; A.closeModal(); A.render(); });
+  A.act("auto-tab", async (tab) => {
+    T.tab = tab; A.closeModal();
+    if (tab === "month") { try { await A.auto.month.enter(); } catch (e) { toast("🚫 " + (e.message || e)); } }
+    A.render();
+  });
   A.act("auto-edit", openStaff);
   A.act("auto-vac-add", () => $("a_vacs").insertAdjacentHTML("beforeend", vacRow()));
   A.act("auto-vac-del", (_, btn) => btn.closest(".avac").remove());

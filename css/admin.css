@@ -329,3 +329,4 @@ textarea.fld,.bcta{width:100%;box-sizing:border-box;font-family:inherit;line-hei
 .mbody .abusy input[type=time]{flex:1 1 38%;padding:8px 9px}
 .mbody .abusy .ab-from{margin-left:30px}
 .anum{flex:none;width:80px}
+.mbody .aday>input{flex:0 0 78px;padding:8px 4px}

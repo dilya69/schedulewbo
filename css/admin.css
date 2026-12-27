@@ -337,3 +337,11 @@ textarea.fld,.bcta{width:100%;box-sizing:border-box;font-family:inherit;line-hei
 .wish-editor label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 .wish-editor .wish-time-row input{width:auto}
 .wish-editor .wish-day{aspect-ratio:auto;height:52px}
+
+/* автографик: выбор пунктов */
+.selbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;min-height:42px;padding:4px 0;margin-bottom:8px;background:var(--bg);font-size:13px;color:var(--mut)}
+.ppnet{font-size:11px;font-weight:700;color:var(--mut);letter-spacing:.06em;margin:10px 0 4px}
+.pick .star{border:0;background:none;padding:0 2px;font-size:17px;line-height:1;color:#C9CFDB;flex-shrink:0}.pick .star.on{color:#F5A623}
+.asel,#aselAll{width:17px;height:17px;accent-color:#3B5BDB;cursor:pointer}
+.mbody label.pick{display:flex;align-items:center;margin:0;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--ink)}
+.mbody .pick input{width:16px;height:16px;padding:0;margin:0;flex-shrink:0}

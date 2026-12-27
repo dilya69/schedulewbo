@@ -2,8 +2,8 @@
 // AutoPlan — составление черновика графика на месяц.
 // Чистая логика без DOM и Supabase (тест: scripts/test-auto-plan.js).
 //
-// Жёсткие запреты: не участвует, отпуск, «нужен выходной», занятость,
-// «не ставить» на пункт, лимит смен, одна смена в день.
+// Жёсткие запреты: не участвует, пункт не выбран (или чужая сеть WB / Ozon), отпуск,
+// «нужен выходной», занятость, лимит смен, одна смена в день.
 // Остальное (пожелания, удобный пункт, привычный пункт, приоритет,
 // равномерность) — очки при выборе.
 // ============================================================
@@ -36,11 +36,12 @@ const AutoPlan = (() => {
       const start = hhmm(s.start_time);
       if (!s.duration_minutes && !s.no_time && start > open(p)) day.set(s.shift_date, start);
       if (!s.employee_id) continue;
-      if (!people.has(s.employee_id)) people.set(s.employee_id, { full: 0, part: 0, total: 0, pvz: new Map() });
+      if (!people.has(s.employee_id)) people.set(s.employee_id, { full: 0, part: 0, total: 0, pvz: new Map(), net: new Map() });
       const h = people.get(s.employee_id);
       h[isFull(s, p) ? "full" : "part"]++;
       h.total++;
       h.pvz.set(p.id, (h.pvz.get(p.id) || 0) + 1);
+      if (p.marketplace) h.net.set(p.marketplace, (h.net.get(p.marketplace) || 0) + 1);
     }
     const n = Math.max(months.size, 1);
     people.forEach((h) => { h.fullAvg = Math.ceil(h.full / n); h.partAvg = Math.ceil(h.part / n); });
@@ -52,18 +53,35 @@ const AutoPlan = (() => {
     return { people, helpers };
   }
 
+  // В каких сетях человек работает по прошлым месяцам. Разовая подмена в чужой сети
+  // гибридом не делает: нужна хотя бы десятая часть смен
+  const HYBRID_SHARE = 0.1;
+  function pastNets(h) {
+    const all = [...(h?.net || [])];
+    const total = all.reduce((n, [, v]) => n + v, 0);
+    return all.filter(([, v]) => v >= total * HYBRID_SHARE).map(([net]) => net).sort().reverse(); // wb, ozon
+  }
+  // places: {pvz_id: "yes"|"good"|"no"}. Пусто — пункты не выбирали, смотрим на прошлые смены.
+  // Выбирали — только отмеченные: выбор админа сильнее истории, новый пункт сам не добавляется
+  const picked = (places) => Object.keys(places || {}).length > 0;
+  const allowed = (places, id) => places?.[id] === "yes" || places?.[id] === "good";
+
   // настройки человека; чего не заполнено — берём из прошлых месяцев
-  function profile(person, hist) {
+  function profile(person, hist, pvz) {
     const c = person.cfg;
     const h = hist.people.get(person.id) || null;
+    const nets = pastNets(h), chosen = picked(c?.places);
     return {
       id: person.id, name: person.name, h, filled: !!c,
+      chosen,
+      closed: new Set(pvz.filter((p) => (chosen ? !allowed(c.places, p.id) : nets.length && p.marketplace && !nets.includes(p.marketplace))).map((p) => p.id)),
       enabled: c ? c.enabled !== false : !!h,
       priority: c?.priority || 2,
       places: c?.places || {},
       busy: c?.busy || {},
       vacations: c?.vacations || [],
-      max: { full: c ? c.full_count ?? 31 : h?.fullAvg || 0, part: c ? c.part_count ?? 31 : h?.partAvg || 0 },
+      // норма не задана — как в прошлые месяцы; без истории настроенному не ограничиваем
+      max: { full: c?.full_count ?? (h ? h.fullAvg : c ? 31 : 0), part: c?.part_count ?? (h ? h.partAvg : c ? 31 : 0) },
       exact: { full: !!(c?.full_exact && c.full_count != null), part: !!(c?.part_exact && c.part_count != null) },
     };
   }
@@ -71,7 +89,7 @@ const AutoPlan = (() => {
   // почему человека нельзя поставить на это время (null — можно). Лимиты и занятый день — отдельно.
   function blocked(who, date, pvzId, start, end, wish) {
     if (!who.enabled) return "не участвует";
-    if (who.places[pvzId] === "no") return "пункт «не ставить»";
+    if (who.closed.has(pvzId)) return who.chosen ? "пункт не выбран" : "не работает в этой сети";
     // без настроек ставим только туда, где человек уже работал
     if (!who.filled && !who.h?.pvz.has(pvzId)) return "не работал на этом пункте";
     if (who.vacations.some((v) => date >= v.from && date <= v.to)) return "отпуск";
@@ -142,7 +160,7 @@ const AutoPlan = (() => {
 
   function build({ year, month, pvz, places, staff, wishes, history, money = () => 1 }) {
     const hist = learn(history, pvz);
-    const people = staff.map((s) => profile(s, hist)).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+    const people = staff.map((s) => profile(s, hist, pvz)).sort((a, b) => a.name.localeCompare(b.name, "ru"));
     const count = new Map(people.map((p) => [p.id, { full: 0, part: 0, days: new Set() }]));
     const out = [];
     const slots = [];
@@ -227,7 +245,7 @@ const AutoPlan = (() => {
   function check({ shifts, pvz, staff, wishes, history }) {
     const hist = learn(history, pvz);
     const byPvz = new Map(pvz.map((p) => [p.id, p]));
-    const people = new Map(staff.map((s) => [s.id, profile(s, hist)]));
+    const people = new Map(staff.map((s) => [s.id, profile(s, hist, pvz)]));
     const stats = new Map([...people].map(([id]) => [id, { full: 0, part: 0, days: new Map() }]));
     const bad = new Map(); // индекс смены -> причина
     let free = 0;
@@ -253,7 +271,7 @@ const AutoPlan = (() => {
     return { bad, free, rows };
   }
 
-  return { build, check, learn, blocked, topPaid, paydays, isoDate, weekday };
+  return { build, check, learn, pastNets, picked, allowed, blocked, topPaid, paydays, isoDate, weekday };
 })();
 
 if (typeof module !== "undefined") module.exports = AutoPlan;

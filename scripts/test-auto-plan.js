@@ -52,4 +52,24 @@ assert.strictEqual(r.filter((s) => s.employee_id === "k").length, 2);
 // запреты сильнее: выходной 15-го не отменяется
 r = run(team, { money: dear, wishes: new Map([["k", { 15: { t: "off" } }]]) });
 assert.ok(!r.some((s) => s.date === "2027-02-15" && s.employee_id === "k"));
+// пункты: без выбора — своя сеть по истории (разовая подмена гибридом не делает); выбор админа сильнее
+{
+  const two = [{ id: "w", marketplace: "wb" }, { id: "o", marketplace: "ozon" }].map((p) => ({ ...p, default_start_time: "09:00", default_end_time: "21:00" }));
+  const past = (id, pvz_id, n) => Array.from({ length: n }, (_, i) => ({ pvz_id, employee_id: id, shift_date: `2027-01-${String(i + 1).padStart(2, "0")}`, start_time: "09:00", end_time: "21:00" }));
+  const history = [...past("v", "w", 20), ...past("v", "o", 1), ...past("h", "w", 10), ...past("h", "o", 10)];
+  const nets = (id) => AutoPlan.pastNets(AutoPlan.learn(history, two).people.get(id));
+  assert.deepStrictEqual(nets("v"), ["wb"]);
+  assert.deepStrictEqual(nets("h"), ["wb", "ozon"]);
+  const goes = (places, list = two) => [...new Set(AutoPlan.build({ year: 2027, month: 1, pvz: list, places: new Map(), wishes: new Map(), history, staff: [man("v", { places })] }).filter((s) => s.employee_id).map((s) => s.pvz_id))].sort();
+  assert.deepStrictEqual(goes({}), ["w"]);
+  assert.deepStrictEqual(goes({ w: "no", o: "yes" }), ["o"]);
+  const both = AutoPlan.check({ shifts: ["w", "o"].map((pvz_id, i) => ({ pvz_id, date: `2027-02-0${i + 1}`, employee_id: "v", start: "09:00", end: "21:00" })), pvz: two, history, wishes: new Map(), staff: [man("v", { places: { w: "yes", o: "good" } })] });
+  assert.strictEqual(both.bad.size, 0);
+  // пункт, добавленный после выбора, сам не разрешается
+  assert.deepStrictEqual(goes({ w: "yes" }, [...two, { ...two[0], id: "n" }]), ["w"]);
+  // пустая норма — как в прошлые месяцы, а не без ограничения
+  const made = AutoPlan.build({ year: 2027, month: 1, pvz: two, places: new Map(), wishes: new Map(), history, staff: [man("v", { places: { w: "yes" } })] });
+  assert.strictEqual(made.filter((s) => s.employee_id).length, 21);
+}
+
 console.log("OK   автографик");

@@ -83,7 +83,7 @@
       <button type="button" class="star${places?.[p.id] === "good" ? " on" : ""}" data-act="auto-star" title="Удобный пункт: ставить сюда чаще">★</button></label>`;
     const quick = (k, label) => `<button type="button" class="bchip" data-act="auto-pick:${k}">${label}</button>`;
     return `<div id="ppBox" data-auto="${chosen ? "" : "1"}" data-nets="${auto.join(" ")}">
-      <div class="bchips">${quick("wb", "Только WB")}${quick("ozon", "Только Ozon")}${quick("all", "Все")}${quick("auto", "Автоматически")}</div>
+      <div class="bchips">${quick("wb", "Только WB")}${quick("ozon", "Только Ozon")}${quick("all", "Гибрид: все")}${quick("auto", "Автоматически")}</div>
       <div class="mut" id="ppHint" style="margin:8px 0"></div>
       ${["wb", "ozon"].map((net) => `<div class="ppnet">${NET[net]}</div><div class="picks">${S.pvz.filter((p) => p.marketplace === net).map(item).join("")}</div>`).join("")}</div>`;
   }

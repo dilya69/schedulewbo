@@ -798,16 +798,7 @@ const Api = (() => {
     if (error) throw error;
   }
 
-  // ---------- КВЕСТ ----------
-  async function questCall(fn, args) {
-    if (!client || !currentEmployee) return null;
-    const { data, error } = await client.rpc(fn, args);
-    if (error) throw error;
-    return data;
-  }
-
   return {
-    questCall,
     getAutoStaff, saveAutoStaff, getAutoPvz, saveAutoPvz, getAutoDraft, saveAutoDraft, deleteAutoDraft,
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe,

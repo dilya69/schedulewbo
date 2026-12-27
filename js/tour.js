@@ -107,7 +107,7 @@ const Tour = (() => {
   }
 
   // ---------------- ЗАГЛУШКИ Api ----------------
-  const KEEP_REAL = new Set(["login", "getCurrentEmployee", "isReady", "hasTrainingAccess", "questCall"]);
+  const KEEP_REAL = new Set(["login", "getCurrentEmployee", "isReady", "hasTrainingAccess"]);
   let realApi = null;
 
   function installApi(demo) {

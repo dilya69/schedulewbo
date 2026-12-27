@@ -30,8 +30,6 @@ js/pay-editor.js      общий редактор тарифов для адми
 js/shift-clock.js     фаза смены «сейчас» для карточек (чистая логика, тест: scripts/test-shift-clock.js)
 js/payout.js          «Когда выдать зарплату» (чистая логика, тест: scripts/test-payout.js); дни зарплаты повторены в send-reminders
 js/acceptance.js      расчёт «Приёмки WB» (чистая логика без DOM и Supabase)
-js/quest.js, css/quest.css      квест для корпоратива
-game.html            новогодняя игра из квеста (бот присылает по слову «1922»)
 js/tour.js, css/tour.css        туториал (кнопка «Туториал» в профиле): тур с подсветкой, сценарии для сотрудника и админа, песочница
 js/xmas-eve.js, css/newyear.css, css/xmas-eve.css      новогодние темы
 js/training-3d.js, js/gl3d.js, css/training.css        обучающая игра
@@ -48,7 +46,6 @@ scripts/              проверки перед коммитом (test-pay.js,
 - Оплата смены считается по ПВЗ и времени начала (полная / почасовая до и после «вечернего» часа), плюс ручная сумма `shifts.custom_amount`. Параметры хранятся в `pvz` (полная смена, часы работы), `pvz_pay_rules` (фикс. суммы по промежуткам) и `pay_settings` (общие ставки ₽/ч, вечерний час, ставки стажёра).
 - Импорт графика: `source='sheet'` помечает смены из импорта, только их импорт вправе удалять.
 - Экспорты уходят документом в Telegram через `send-file`, а не скачиванием (в WebView скачивание блокируется).
-- Квест и часть логики живут в RPC-функциях БД (`quest_*`), всё проверяет база, не клиент.
 
 ## Edge-функции
 
@@ -74,7 +71,7 @@ scripts/              проверки перед коммитом (test-pay.js,
 - Автографик: `auto_staff`, `auto_pvz`, `auto_drafts` (только админы; разделы `js/admin-auto.js`, `js/admin-auto-month.js`, расчёт `js/auto-plan.js`, тест `scripts/test-auto-plan.js`)
 - Бот и чаты: `help_chats`, `help_requests`, `need_requests`, `broadcasts`, `broadcast_replies`, `schedule_checks`, `schedule_check_replies`, `bot_drafts`, `bot_secrets`, `notification_settings`, `notification_log` (что уже отправлено)
 - Импорт: `schedule_sync`, `schedule_sync_links`
-- Обучение и квест: `training_access`, `quest_steps`, `quest_players`, `quest_settings`
+- Обучение: `training_access`. Таблицы `quest_*` остались от новогоднего квеста (отключён 27.12.2026, код в истории git)
 
 ## Конвенции и подводные камни
 

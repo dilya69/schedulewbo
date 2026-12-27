@@ -715,9 +715,10 @@ const Api = (() => {
     return data || [];
   }
 
-  async function saveMyWish(month, days, comment) {
+  // своё пожелание пишет сотрудник (пока приём открыт), за других — только админ (RLS)
+  async function saveWish(employeeId, month, days, comment) {
     const { error } = await client.from("availability_wishes").upsert(
-      { employee_id: currentEmployee.id, month, days, comment: comment || null, updated_at: new Date().toISOString() },
+      { employee_id: employeeId, month, days, comment: comment || null, updated_at: new Date().toISOString() },
       { onConflict: "employee_id,month" }
     );
     if (error) throw error;
@@ -808,6 +809,6 @@ const Api = (() => {
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,
     getAssignedShiftDates, addBonusFine, getBonusesFines, deleteBonusFine, getAllowances, addAllowance, updateAllowance, deleteAllowance, getAllowanceTypes, getPersonalRates, addPersonalRate, updatePersonalRate, deletePersonalRate, getAcceptance, upsertAcceptance, setAcceptanceStatus, setAcceptanceShares, deleteAcceptance, addAllowanceType, updateAllowanceType, deleteAllowanceType,
     getNotificationSettings, saveNotificationSettings,
-    getWishMonth, setWishMonthEnabled, getWishes, saveMyWish, deleteWish, deleteAllWishes,
+    getWishMonth, setWishMonthEnabled, getWishes, saveWish, deleteWish, deleteAllWishes,
   };
 })();

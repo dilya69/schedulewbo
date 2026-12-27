@@ -330,3 +330,10 @@ textarea.fld,.bcta{width:100%;box-sizing:border-box;font-family:inherit;line-hei
 .mbody .abusy .ab-from{margin-left:30px}
 .anum{flex:none;width:80px}
 .mbody .aday>input{flex:0 0 78px;padding:8px 4px}
+
+/* окно отметки дней (css/wish-editor.css) в цветах админки */
+.wish-editor{--accent:#3B5BDB;--border:#E1E4EB;--card-bg:#fff;--card-secondary:#F3F4F8;--text:var(--ink);--text-secondary:var(--mut)}
+.wish-editor textarea{resize:vertical}
+.wish-editor label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+.wish-editor .wish-time-row input{width:auto}
+.wish-editor .wish-day{aspect-ratio:auto;height:52px}

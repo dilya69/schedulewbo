@@ -26,6 +26,7 @@ js/admin.js           ядро админки (Admin: S, section(), act(), modal
 js/admin-*.js         разделы админки, подключаются через Admin.section / Admin.act
 js/sheet-import.js    разбор графика из Excel (см. «Дубли»)
 js/pay.js             ЕДИНЫЕ правила оплаты смен, бонусов, тикетов (чистая логика, тесты: scripts/test-pay.js)
+js/wish-editor.js     окно отметки дней пожеланий (мини-приложение и админка), стили в css/wish-editor.css
 js/pay-editor.js      общий редактор тарифов для админки и мини-приложения: формы, проверки, план изменений (тесты: scripts/test-pay-editor.js)
 js/shift-clock.js     фаза смены «сейчас» для карточек (чистая логика, тест: scripts/test-shift-clock.js)
 js/payout.js          «Когда выдать зарплату» (чистая логика, тест: scripts/test-payout.js); дни зарплаты повторены в send-reminders

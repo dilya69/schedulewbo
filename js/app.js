@@ -1303,27 +1303,8 @@ const App = (() => {
     return state.wishes.find((w) => w.employee_id === state.employee.id) || null;
   }
 
-  function sortedDayKeys(days) {
-    return Object.keys(days || {}).map(Number).sort((a, b) => a - b);
-  }
-
-  // сводка для карточки админа: группирует дни по типу и времени
-  function wishSummaryRows(days) {
-    const full = [], off = [], from = {}, range = [];
-    for (const d of sortedDayKeys(days)) {
-      const e = days[d];
-      if (e.t === "full") full.push(d);
-      else if (e.t === "off") off.push(d);
-      else if (e.t === "from") (from[e.from] ??= []).push(d);
-      else if (e.t === "range") range.push(`${d} (${e.from}–${e.to})`);
-    }
-    const rows = [];
-    if (full.length) rows.push({ icon: "circle-check", label: "Полные дни", value: full.join(", ") });
-    Object.keys(from).sort().forEach((t) => rows.push({ icon: "clock", label: `С ${t}`, value: from[t].join(", ") }));
-    if (range.length) rows.push({ icon: "timer", label: "Другие часы", value: range.join(", ") });
-    if (off.length) rows.push({ icon: "calendar-x", label: "Нужен выходной", value: off.join(", ") });
-    return rows;
-  }
+  const WISH_ICONS = Object.fromEntries(Object.entries({ full: "circle-check", from: "clock", range: "timer", off: "calendar-x", clear: "x" })
+    .map(([t, name]) => [t, `<i data-lucide="${name}"></i>`]));
 
   function renderWishes() {
     const c = document.getElementById("wishesContainer");
@@ -1335,13 +1316,16 @@ const App = (() => {
     // ----- админ: сворачиваемый блок с тумблером и списком -----
     if (state.employee.is_admin && state.isAdminView) {
       const cards = state.wishes.map((w) => {
-        const rows = wishSummaryRows(w.days).map((r) =>
-          `<div class="wish-row"><span class="wish-ico t-${r.icon}">${ico(r.icon)}</span><span><b>${escapeHtml(r.label)}:</b> ${escapeHtml(r.value)}</span></div>`
+        const rows = WishEditor.summary(w.days).map((r) =>
+          `<div class="wish-row"><span class="wish-ico t-${r.t}">${WISH_ICONS[r.t]}</span><span><b>${escapeHtml(r.label)}:</b> ${escapeHtml(r.value)}</span></div>`
         ).join("");
         return `<div class="wish-card">
           <div class="wish-card-head">
             <div class="wish-name">${escapeHtml(fullName(w.employees) || "Сотрудник")}</div>
-            <button class="wish-del" onclick="App.deleteWishConfirm('${w.id}')"><i data-lucide="trash-2"></i> Удалить</button>
+            <span class="wish-card-acts">
+              <button class="wish-edit" onclick="App.openWishModal('${w.employee_id}')"><i data-lucide="pencil"></i> Изменить</button>
+              <button class="wish-del" onclick="App.deleteWishConfirm('${w.id}')"><i data-lucide="trash-2"></i> Удалить</button>
+            </span>
           </div>
           ${rows || `<div class="wish-row" style="color:var(--text-secondary);">Дни не отмечены</div>`}
           ${w.comment ? `<div class="wish-comment">${ico("message-square")} ${escapeHtml(w.comment)}</div>` : ""}
@@ -1361,6 +1345,7 @@ const App = (() => {
             </div>
             <div class="switch-small ${state.wishEnabled ? "active" : ""}" onclick="App.toggleWishMonth()"></div>
           </div>
+          <button class="wish-add" onclick="App.openWishPicker()"><i data-lucide="user-plus"></i> Добавить за сотрудника</button>
           ${cards || emptyState(state.wishEnabled
             ? { icon: "message-square", title: "Пожеланий пока нет", text: `Сотрудники ещё не прислали пожелания на ${monthName.toLowerCase()}` }
             : { icon: "message-square-off", title: "Приём выключен", text: "Сотрудники не могут отправлять пожелания", action: { label: "Включить приём", icon: "toggle-right", onclick: "App.toggleWishMonth()" } })}
@@ -1373,7 +1358,7 @@ const App = (() => {
 
     // ----- сотрудник: кнопка всегда на месте, но работает только при включённом приёме -----
     const mine = myWish();
-    const cnt = mine ? sortedDayKeys(mine.days).length : 0;
+    const cnt = mine ? Object.keys(mine.days || {}).length : 0;
     let sub;
     if (!state.wishEnabled) sub = "Приём пока закрыт — откроется, когда админ начнёт составлять график";
     else if (mine) sub = `Отправлено: ${cnt ? cnt + " дн." : "комментарий"} · нажмите, чтобы изменить`;
@@ -1428,139 +1413,47 @@ const App = (() => {
     }
   }
 
-  // ----- окно сотрудника -----
-  let wd = null; // черновик: { days, comment, selected:Set, mode, fromTime, rangeFrom, rangeTo }
+  // ----- админ: внести пожелания за сотрудника (прислал в личку) -----
+  function openWishPicker() {
+    const sent = new Set(state.wishes.map((w) => w.employee_id));
+    const items = state.employees
+      .filter((e) => e.is_active !== false)
+      .map((e) => `<div class="emp-picker-item" data-name="${escapeHtml(fullName(e).toLowerCase() + " " + e.full_name.toLowerCase())}" onclick="App.openWishModal('${e.id}')">
+        <span class="dot" style="background:${colorForName(e.full_name)};"></span>${escapeHtml(fullName(e))}${sent.has(e.id) ? `<small class="wish-sent">уже есть</small>` : ""}
+      </div>`).join("");
+    openModal(`За кого · ${MONTHS[state.month]}`, `<div class="emp-picker">
+      <input type="text" placeholder="Поиск сотрудника..." oninput="App._filterEmpPicker(this)">
+      <div class="emp-picker-list">${items}</div>
+    </div>`);
+  }
 
-  function openWishModal() {
-    if (!state.wishEnabled) return toast("Приём пожеланий сейчас закрыт — его включает админ");
-    const mine = myWish();
-    wd = {
-      days: JSON.parse(JSON.stringify(mine?.days || {})),
-      comment: mine?.comment || "",
-      selected: new Set(),
-      mode: null,
-      fromTime: "17:00", rangeFrom: "12:00", rangeTo: "18:00",
-    };
+  // ----- окно отметки дней: своё или (админ) за сотрудника -----
+  function openWishModal(forId) {
+    const own = !forId || forId === state.employee.id;
+    if (!state.wishEnabled && !state.employee.is_admin) return toast("Приём пожеланий сейчас закрыт — его включает админ");
+    const id = forId || state.employee.id;
+    const current = state.wishes.find((w) => w.employee_id === id);
+    const month = wishMonthKey();
+    const who = own ? "Пожелания" : fullName(state.employees.find((e) => e.id === id) || current?.employees);
+    let editor = null;
     document.getElementById("modalBox").classList.add("wide");
-    openModal(`Пожелания · ${MONTHS[state.month]}`, `<div id="wishModalBody"></div>`, _wishSave);
-    renderWishModal();
-  }
-
-  function renderWishModal() {
-    const body = document.getElementById("wishModalBody");
-    if (!body || !wd) return;
-    const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
-    const firstDay = new Date(state.year, state.month, 1).getDay();
-    const startOffset = firstDay === 0 ? 6 : firstDay - 1;
-    const MARK = { full: ico("circle-check"), from: ico("clock"), range: ico("timer"), off: ico("calendar-x") };
-
-    let grid = WD_SHORT.map((w) => `<span class="wish-wd">${w}</span>`).join("");
-    for (let i = 0; i < startOffset; i++) grid += `<span></span>`;
-    for (let d = 1; d <= daysInMonth; d++) {
-      const e = wd.days[d];
-      const sel = wd.selected.has(d);
-      grid += `<button type="button" class="wish-day ${sel ? "sel" : ""} ${e ? "t-" + e.t : ""}" onclick="App._wishToggleDay(${d})">
-        <span class="n">${d}</span><span class="m">${e ? MARK[e.t] : ""}</span>
-        ${e && (e.t === "from" || e.t === "range") ? `<span class="tm">${e.t === "from" ? "с " + e.from.slice(0, 2).replace(/^0/, "") : e.from.slice(0, 2).replace(/^0/, "") + "–" + e.to.slice(0, 2).replace(/^0/, "")}</span>` : ""}
-      </button>`;
-    }
-
-    const n = wd.selected.size;
-    const timeRow = wd.mode === "from"
-      ? `<div class="wish-time-row"><span>с</span><input type="time" value="${wd.fromTime}" oninput="App._wishField('fromTime', this.value)"><button type="button" class="wish-apply" onclick="App._wishApply('from')">Применить</button></div>`
-      : wd.mode === "range"
-      ? `<div class="wish-time-row"><input type="time" value="${wd.rangeFrom}" oninput="App._wishField('rangeFrom', this.value)"><span>–</span><input type="time" value="${wd.rangeTo}" oninput="App._wishField('rangeTo', this.value)"><button type="button" class="wish-apply" onclick="App._wishApply('range')">Применить</button></div>`
-      : "";
-
-    body.innerHTML = `
-      <div style="font-size:11px; color:var(--text-secondary); margin-bottom:6px;">Нажмите на дни (можно несколько), затем выберите, как вам удобно.</div>
-      <div class="wish-grid">${grid}</div>
-      <div class="wish-sel-row">
-        <span>Выбрано: <b>${n}</b></span>
-        <span>
-          <a onclick="App._wishSelectAll()">все дни</a>
-          ${n ? ` · <a onclick="App._wishClearSel()">сбросить выбор</a>` : ""}
-        </span>
-      </div>
-      <div class="wish-types ${n ? "" : "off"}">
-        <button type="button" onclick="App._wishApply('full')">${ico("circle-check")} Весь день</button>
-        <button type="button" class="${wd.mode === "from" ? "on" : ""}" onclick="App._wishSetMode('from')">${ico("clock")} С часа</button>
-        <button type="button" class="${wd.mode === "range" ? "on" : ""}" onclick="App._wishSetMode('range')">${ico("timer")} Другие часы</button>
-        <button type="button" onclick="App._wishApply('off')">${ico("calendar-x")} Нужен выходной</button>
-        <button type="button" class="clear" onclick="App._wishApply('clear')">${ico("x")} Убрать отметку</button>
-      </div>
-      ${timeRow}
-      <label>Комментарий / пожелание</label>
-      <textarea rows="3" maxlength="500" placeholder="Например: не больше двух смен подряд" oninput="App._wishField('comment', this.value)">${escapeHtml(wd.comment)}</textarea>
-    `;
-    refreshIcons();
-  }
-
-  function _wishToggleDay(d) {
-    if (!wd) return;
-    if (wd.selected.has(d)) wd.selected.delete(d); else wd.selected.add(d);
-    renderWishModal();
-  }
-
-  function _wishSelectAll() {
-    if (!wd) return;
-    const n = new Date(state.year, state.month + 1, 0).getDate();
-    for (let d = 1; d <= n; d++) wd.selected.add(d);
-    renderWishModal();
-  }
-
-  function _wishClearSel() {
-    if (!wd) return;
-    wd.selected.clear();
-    renderWishModal();
-  }
-
-  function _wishField(name, value) {
-    if (wd) wd[name] = value; // без перерисовки, чтобы не сбивать ввод
-  }
-
-  function _wishSetMode(mode) {
-    if (!wd) return;
-    if (!wd.selected.size) return toast("Сначала выберите дни");
-    wd.mode = wd.mode === mode ? null : mode;
-    renderWishModal();
-  }
-
-  function _wishApply(type) {
-    if (!wd) return;
-    if (!wd.selected.size) return toast("Сначала выберите дни");
-    let entry = null;
-    if (type === "full") entry = { t: "full" };
-    else if (type === "off") entry = { t: "off" };
-    else if (type === "from") {
-      if (!wd.fromTime) return toast("Укажите час");
-      entry = { t: "from", from: wd.fromTime };
-    } else if (type === "range") {
-      if (!wd.rangeFrom || !wd.rangeTo || wd.rangeFrom >= wd.rangeTo) return toast("Начало должно быть раньше конца");
-      entry = { t: "range", from: wd.rangeFrom, to: wd.rangeTo };
-    }
-    for (const d of wd.selected) {
-      if (type === "clear") delete wd.days[d];
-      else wd.days[d] = { ...entry };
-    }
-    wd.selected.clear();
-    wd.mode = null;
-    renderWishModal();
-  }
-
-  async function _wishSave() {
-    if (!wd) return;
-    const comment = (wd.comment || "").trim();
-    if (!Object.keys(wd.days).length && !comment) return toast("Отметьте дни или напишите комментарий");
-    try {
-      await Api.saveMyWish(wishMonthKey(), wd.days, comment);
-      toast("✅ Пожелания отправлены");
-      await reloadWishes();
-      renderWishes();
-      closeModal();
-    } catch (e) {
-      toast("🚫 " + (e.code === "42501" ? "Приём пожеланий уже закрыт" : e.message));
-    }
+    openModal(`${who} · ${MONTHS[state.month]}`, `<div id="wishModalBody"></div>`, async () => {
+      const { days, comment } = editor.value();
+      if (!Object.keys(days).length && !comment) return toast("Отметьте дни или напишите комментарий");
+      try {
+        await Api.saveWish(id, month, days, comment);
+        toast(own ? "✅ Пожелания отправлены" : "✅ Пожелания сохранены");
+        await reloadWishes();
+        renderWishes();
+        closeModal();
+      } catch (e) {
+        toast("🚫 " + (e.code === "42501" ? "Приём пожеланий уже закрыт" : e.message));
+      }
+    });
+    editor = WishEditor.mount(document.getElementById("wishModalBody"), {
+      year: state.year, month: state.month, days: current?.days, comment: current?.comment,
+      icons: WISH_ICONS, toast, rendered: refreshIcons,
+    });
   }
 
   // ---------------- ОТКЛИК ----------------
@@ -4274,8 +4167,7 @@ const App = (() => {
     init, switchTab, toggleAdmin, updateAdminBadge, changeMonth, switchMarket,
     setTheme, openThemePickerModal,
     toggleCollapsible, toggleTodaySummary, toggleCalCard, openClashesModal,
-    openWishModal, toggleWishBlock, toggleWishMonth, deleteWishConfirm, deleteAllWishesConfirm,
-    _wishToggleDay, _wishSelectAll, _wishClearSel, _wishField, _wishSetMode, _wishApply,
+    openWishModal, openWishPicker, toggleWishBlock, toggleWishMonth, deleteWishConfirm, deleteAllWishesConfirm,
     openApplyModal, _setApplyMode,
     openDayShiftsModal, openDayViewModal, openShiftForm, _recalcAmount, _toggleShort, deleteShiftConfirm,
     openShiftRequestsModal, approveRequest, rejectRequest, rejectAllRequests,

@@ -1300,7 +1300,18 @@ button { color: inherit; }
     border: none; background: #ff3b3020; color: #ff3b30; font-size: 11px; font-weight: 600;
     padding: 5px 10px; border-radius: 20px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
 }
-.wish-del svg.lucide { width: 12px; height: 12px; }
+.wish-del svg.lucide, .wish-edit svg.lucide { width: 12px; height: 12px; }
+.wish-card-acts { display: inline-flex; gap: 6px; flex-shrink: 0; }
+.wish-edit {
+    border: 1px solid var(--border); background: var(--card-secondary); color: var(--text); font-size: 11px; font-weight: 600;
+    padding: 5px 10px; border-radius: 20px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+}
+.wish-add {
+    width: 100%; margin: 4px 0 10px; padding: 10px; border: 1px dashed var(--border); border-radius: 14px; background: none;
+    color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.wish-add svg.lucide { width: 15px; height: 15px; }
+.wish-sent { margin-left: auto; font-size: 11px; color: var(--text-secondary); }
 .wish-row { display: flex; gap: 6px; font-size: 12px; color: var(--text); padding: 2px 0; line-height: 1.35; }
 .wish-ico { flex-shrink: 0; }
 .wish-comment {
@@ -1314,38 +1325,6 @@ button { color: inherit; }
 }
 .wish-clear-all svg.lucide { width: 13px; height: 13px; }
 
-/* окно сотрудника */
-.wish-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.wish-wd { text-align: center; font-size: 10px; color: var(--text-secondary); padding-bottom: 2px; }
-.wish-day {
-    position: relative; aspect-ratio: 1 / 1; min-height: 40px; border: 1px solid var(--border); border-radius: 10px;
-    background: var(--card-secondary); color: var(--text); cursor: pointer; padding: 0;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1;
-}
-.wish-day .n { font-size: 13px; font-weight: 600; }
-.wish-day .m { font-size: 10px; min-height: 11px; }
-.wish-day .tm { position: absolute; bottom: 1px; font-size: 8px; color: var(--text-secondary); }
-.wish-day.t-full { background: #34c75922; border-color: #34c759; }
-.wish-day.t-from { background: #007aff22; border-color: #007aff; }
-.wish-day.t-range { background: #af52de22; border-color: #af52de; }
-.wish-day.t-off { background: #ff3b3022; border-color: #ff3b30; }
-.wish-day.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
-.wish-sel-row { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 6px; font-size: 12px; color: var(--text-secondary); }
-.wish-sel-row a { color: var(--accent); cursor: pointer; font-weight: 600; }
-.wish-types { display: flex; flex-wrap: wrap; gap: 6px; }
-.wish-types.off { opacity: 0.5; }
-.wish-types button {
-    flex: 1 1 calc(50% - 6px); padding: 9px 8px; border: 1px solid var(--border); border-radius: 12px;
-    background: var(--card-bg); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
-}
-.wish-types button.on { border-color: var(--accent); background: var(--card-secondary); }
-.wish-types button.clear { color: var(--text-secondary); }
-.wish-time-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.wish-time-row input[type="time"] { flex: 1; min-width: 0; margin: 0; }
-.wish-apply {
-    border: none; border-radius: 20px; padding: 9px 12px; cursor: pointer; font-size: 12px; font-weight: 600;
-    background: var(--accent); color: var(--accent-contrast);
-}
 
 /* ============================================================
    Открытка именинника (блок «Сегодня»): 6 вариантов, текст всегда тёмный на светлом фоне,
@@ -1636,13 +1615,10 @@ button.sat-body:active { transform: none; scale: 0.94; }
 .dsr-chat svg { width: 16px; height: 16px; }
 
 .wish-ico svg { width: 14px; height: 14px; vertical-align: -2px; }
-.wish-ico.t-circle-check, .wish-day.t-full .m { color: #34c759; }
-.wish-ico.t-clock, .wish-day.t-from .m { color: #007aff; }
-.wish-ico.t-timer, .wish-day.t-range .m { color: #af52de; }
-.wish-ico.t-calendar-x, .wish-day.t-off .m { color: #ff3b30; }
-.wish-day .m svg { width: 12px; height: 12px; }
-.wish-types button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border-radius: 16px; }
-.wish-types button svg { width: 15px; height: 15px; }
+.wish-ico.t-full { color: #34c759; }
+.wish-ico.t-from { color: #007aff; }
+.wish-ico.t-range { color: #af52de; }
+.wish-ico.t-off { color: #ff3b30; }
 .wish-open-btn .wish-open-ico { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 14px; background: rgba(var(--accent-rgb), .15); }
 .wish-open-btn .wish-open-ico svg { width: 20px; height: 20px; color: var(--accent); }
 .wish-comment svg { width: 12px; height: 12px; vertical-align: -1px; }

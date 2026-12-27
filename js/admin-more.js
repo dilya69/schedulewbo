@@ -13,35 +13,20 @@
 
   // ======================= ПОЖЕЛАНИЯ =======================
   const W = { enabled: false, list: [] };
+  const ICONS = { full: "🟢", from: "🕔", range: "⏱", off: "🔴", clear: "✕" };
   const wkey = () => `${S.year}-${pad2(S.month + 1)}-01`;
   async function wEnter() {
-    try { [W.enabled, W.list] = await Promise.all([Api.getWishMonth(wkey()), Api.getWishes(wkey())]); }
+    try { [W.enabled, W.list, S.employees] = await Promise.all([Api.getWishMonth(wkey()), Api.getWishes(wkey()), Api.getEmployees()]); }
     catch (e) { W.enabled = false; W.list = []; throw new Error("Пожелания не загрузились: " + (e.message || e)); }
-  }
-  function summary(days) {
-    const keys = Object.keys(days || {}).map(Number).sort((a, b) => a - b);
-    const full = [], off = [], from = {}, range = [];
-    for (const d of keys) {
-      const e = days[d];
-      if (e.t === "full") full.push(d); else if (e.t === "off") off.push(d);
-      else if (e.t === "from") (from[e.from] ??= []).push(d);
-      else if (e.t === "range") range.push(`${d} (${e.from}–${e.to})`);
-    }
-    const rows = [];
-    if (full.length) rows.push(["🟢", "Полные дни", full.join(", ")]);
-    Object.keys(from).sort().forEach((t) => rows.push(["🕔", `С ${t}`, from[t].join(", ")]));
-    if (range.length) rows.push(["⏱", "Другие часы", range.join(", ")]);
-    if (off.length) rows.push(["🔴", "Нужен выходной", off.join(", ")]);
-    return rows;
   }
   function wView() {
     const cards = W.list.map((w) => {
-      const rows = summary(w.days).map(([i, l, v]) => `<div class="dr"><span>${i} <b>${esc(l)}</b></span><span>${esc(v)}</span></div>`).join("");
-      return `<div class="card wcard"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:15px">${esc(fullName(w.employees) || "Сотрудник")}</b><button class="btn no" data-act="wish-del:${w.id}">Удалить</button></div>
+      const rows = WishEditor.summary(w.days).map((r) => `<div class="dr"><span>${ICONS[r.t]} <b>${esc(r.label)}</b></span><span>${esc(r.value)}</span></div>`).join("");
+      return `<div class="card wcard"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:15px">${esc(fullName(w.employees) || "Сотрудник")}</b><span style="display:flex;gap:6px"><button class="btn" data-act="wish-edit:${w.employee_id}">Изменить</button><button class="btn no" data-act="wish-del:${w.id}">Удалить</button></span></div>
         ${rows || '<div class="mut">Дни не отмечены</div>'}${w.comment ? `<div class="wcom">💬 ${esc(w.comment)}</div>` : ""}</div>`;
     }).join("");
     return `<div class="head"><div class="ttl"><h1>Пожелания · ${A.MONTHS[S.month]} ${S.year}</h1><div class="stp"><button data-m="-1" data-tip="Предыдущий месяц">‹</button><button data-m="1" data-tip="Следующий месяц">›</button></div></div>
-      ${W.list.length > 1 ? '<div class="ag"><button data-act="wish-clear">Очистить всё за месяц</button></div>' : ""}</div>
+      <div class="ag"><button class="p" data-act="wish-add">+ За сотрудника</button>${W.list.length > 1 ? '<button data-act="wish-clear">Очистить всё за месяц</button>' : ""}</div></div>
       <div class="card side" style="max-width:760px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:16px"><div><b>Приём пожеланий на ${A.MONTHS[S.month]}</b><div class="mut">${W.enabled ? "Включён — сотрудники могут отправлять и менять" : "Выключен — сотрудники не могут отправлять"}</div></div>
         <button class="sw2 ${W.enabled ? "on" : ""}" data-act="wish-toggle" aria-label="Переключить"></button></div>
       <div class="wgrid">${cards || `<div class="card" style="max-width:760px">${A.emptyState(W.enabled
@@ -49,6 +34,37 @@
         : { icon: "message", title: "Приём выключен", text: "Сотрудники не могут отправлять пожелания", act: "wish-toggle", actText: "Включить приём" })}</div>`}</div>`;
   }
   A.section("wish", { view: wView, enter: wEnter });
+
+  // внести или поправить пожелания за сотрудника (прислал в личку)
+  function editWish(id) {
+    const month = wkey(), current = W.list.find((w) => w.employee_id === id);
+    const emp = S.employees.find((e) => e.id === id) || current?.employees;
+    let editor = null;
+    A.modal(`${fullName(emp) || "Сотрудник"} · ${A.MONTHS[S.month]} ${S.year}`, `<div id="wishEditorRoot"></div>`, async () => {
+      const { days, comment } = editor.value();
+      if (!Object.keys(days).length && !comment) { toast("Отметьте дни или напишите комментарий"); return false; }
+      try {
+        await Api.saveWish(id, month, days, comment);
+        await wEnter(); A.render(); toast("✅ Пожелания сохранены");
+      } catch (e) { toast("🚫 " + (e.message || e)); return false; }
+    });
+    editor = WishEditor.mount(document.getElementById("wishEditorRoot"), {
+      year: S.year, month: S.month, days: current?.days, comment: current?.comment, icons: ICONS, toast,
+    });
+  }
+  A.act("wish-edit", editWish);
+  A.act("wish-add", () => {
+    const sent = new Set(W.list.map((w) => w.employee_id));
+    const items = S.employees.filter((e) => e.is_active !== false)
+      .sort((a, b) => fullName(a).localeCompare(fullName(b), "ru"))
+      .map((e) => `<button type="button" class="pick" data-act="wish-edit:${e.id}" data-name="${esc((fullName(e) + " " + e.full_name).toLowerCase())}"><span>${esc(fullName(e))}</span>${sent.has(e.id) ? '<small class="mut">есть</small>' : ""}</button>`).join("");
+    A.modal(`За кого · ${A.MONTHS[S.month]} ${S.year}`, `<input type="text" id="wishSearch" placeholder="Поиск сотрудника..." style="margin-bottom:10px"><div class="picks">${items}</div>`);
+    const q = document.getElementById("wishSearch");
+    q.addEventListener("input", () => {
+      const v = q.value.toLowerCase().trim();
+      q.parentElement.querySelectorAll(".pick").forEach((p) => { p.style.display = p.dataset.name.includes(v) ? "" : "none"; });
+    });
+  });
   A.act("wish-toggle", async () => {
     try { await Api.setWishMonthEnabled(wkey(), !W.enabled); W.enabled = !W.enabled; A.render(); toast(W.enabled ? "✅ Приём пожеланий включён" : "Приём пожеланий выключен"); }
     catch (e) { toast("🚫 " + (e.message || e)); }

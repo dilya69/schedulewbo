@@ -345,3 +345,30 @@ textarea.fld,.bcta{width:100%;box-sizing:border-box;font-family:inherit;line-hei
 .asel,#aselAll{width:17px;height:17px;accent-color:#3B5BDB;cursor:pointer}
 .mbody label.pick{display:flex;align-items:center;margin:0;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--ink)}
 .mbody .pick input{width:16px;height:16px;padding:0;margin:0;flex-shrink:0}
+
+/* ---- телефон ---- */
+@media(max-width:700px){
+  /* широкое (таблицы, календарь) листается внутри своей карточки, а не растягивает всю страницу */
+  .app,.app.pan{grid-template-columns:232px minmax(0,1fr)}
+  .app.rail,.app.rail.pan{grid-template-columns:60px minmax(0,1fr)}
+  .app.rail aside{padding:14px 6px}
+  main{padding:14px 10px}
+  h1{font-size:22px}
+  .ttl{flex-wrap:wrap}
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .tcard,.calbox{overflow-x:auto}
+  .calbox .grid{min-width:660px}
+  .calbox .c{padding:28px 3px 6px;gap:4px;min-height:110px}
+  .calbox .ch{font-size:12px;padding:6px 3px;border-radius:9px}
+  .calbox .ch i{font-size:11px}
+  .modal{width:100vw;border-left:0;padding:16px 14px 24px}
+  .tbl th,.tbl td{padding:10px 8px}
+  .anum{width:58px}
+  /* список сотрудников автографика: подробности смотрим в «Настроить» */
+  #autoTbl .xtra{display:none}
+  #autoTbl{font-size:13px}#autoTbl th,#autoTbl td{padding:10px 5px}
+  #autoTbl .acts .btn{margin-left:0;padding:6px 8px}
+  .chips{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .chips .chip{font-size:12px}.chips .chn{white-space:normal;line-height:1.2}
+  .card.side .arow{flex-wrap:wrap}
+}

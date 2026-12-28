@@ -42,11 +42,11 @@
     return list.join(", ") || '<span class="mut">ни одного</span>';
   }
   function summaryCells(c) {
-    if (!c) return '<td colspan="4"><span class="mut">остальное не заполнено</span></td>';
-    if (!c.enabled) return '<td colspan="4"><span class="mtag">не участвует</span></td>';
+    if (!c) return '<td class="xtra" colspan="4"><span class="mut">остальное не заполнено</span></td>';
+    if (!c.enabled) return '<td class="xtra" colspan="4"><span class="mtag">не участвует</span></td>';
     const busy = Object.keys(c.busy || {}).sort().map((d) => DOW[d - 1]);
-    return `<td>${norm(c.full_count, c.full_exact)}</td><td>${norm(c.part_count, c.part_exact)}</td><td>${PRIO[c.priority]}</td>
-      <td>${busy.join(", ") || "—"}${c.vacations?.length ? `<div class="mut">отпуск: ${c.vacations.map((v) => `${dmy(v.from)}–${dmy(v.to)}`).join(", ")}</div>` : ""}</td>`;
+    return `<td class="xtra">${norm(c.full_count, c.full_exact)}</td><td class="xtra">${norm(c.part_count, c.part_exact)}</td><td class="xtra">${PRIO[c.priority]}</td>
+      <td class="xtra">${busy.join(", ") || "—"}${c.vacations?.length ? `<div class="mut">отпуск: ${c.vacations.map((v) => `${dmy(v.from)}–${dmy(v.to)}`).join(", ")}</div>` : ""}</td>`;
   }
   function staffView() {
     const list = people();
@@ -58,7 +58,7 @@
     setTimeout(() => { applySearch(); paintSel(); }, 0);
     return `<div class="efilters"><input class="fld" id="autoQ" placeholder="Поиск по имени" value="${esc(T.q)}" style="max-width:340px"><span class="mut">Заполнено: ${done} из ${list.length}</span></div>
       <div class="selbar"><span id="selText"></span><button class="btn ok" id="selGo" data-act="auto-bulk">Выбрать пункты</button><button class="btn" id="selNone" data-act="auto-unsel">Снять выбор</button></div>
-      <div class="card tcard"><table class="tbl pay" id="autoTbl"><thead><tr><th><input type="checkbox" id="aselAll" aria-label="Выбрать всех"></th><th>Сотрудник</th><th>Пункты</th><th>Полных</th><th>Неполных</th><th>Приоритет</th><th>Занят</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      <div class="card tcard"><table class="tbl pay" id="autoTbl"><thead><tr><th><input type="checkbox" id="aselAll" aria-label="Выбрать всех"></th><th>Сотрудник</th><th>Пункты</th><th class="xtra">Полных</th><th class="xtra">Неполных</th><th class="xtra">Приоритет</th><th class="xtra">Занят</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function applySearch() {
     const q = T.q.toLowerCase().trim();

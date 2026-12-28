@@ -50,7 +50,10 @@ const AutoPlan = (() => {
       const starts = [...day.values()].filter(Boolean);
       if (starts.length * 2 >= day.size) helpers.set(key, most(starts));
     });
-    return { people, helpers };
+    // сколько смен с людьми было на пункте: мало — пункт новый, «привычных» сотрудников там ещё нет
+    const staffed = new Map();
+    people.forEach((h) => h.pvz.forEach((v, id) => staffed.set(id, (staffed.get(id) || 0) + v)));
+    return { people, helpers, staffed };
   }
 
   // В каких сетях человек работает по прошлым месяцам. Разовая подмена в чужой сети
@@ -66,6 +69,8 @@ const AutoPlan = (() => {
   const picked = (places) => Object.keys(places || {}).length > 0;
   const allowed = (places, id) => places?.[id] === "yes" || places?.[id] === "good";
 
+  const NEW_POINT = 30; // меньше месяца смен в истории
+
   // настройки человека; чего не заполнено — берём из прошлых месяцев
   function profile(person, hist, pvz) {
     const c = person.cfg;
@@ -77,6 +82,7 @@ const AutoPlan = (() => {
       closed: new Set(pvz.filter((p) => (chosen ? !allowed(c.places, p.id) : nets.length && p.marketplace && !nets.includes(p.marketplace))).map((p) => p.id)),
       enabled: c ? c.enabled !== false : !!h,
       priority: c?.priority || 2,
+      fresh: new Set(pvz.filter((p) => (hist.staffed.get(p.id) || 0) < NEW_POINT).map((p) => p.id)),
       places: c?.places || {},
       busy: c?.busy || {},
       vacations: c?.vacations || [],
@@ -90,8 +96,8 @@ const AutoPlan = (() => {
   function blocked(who, date, pvzId, start, end, wish) {
     if (!who.enabled) return "не участвует";
     if (who.closed.has(pvzId)) return who.chosen ? "пункт не выбран" : "не работает в этой сети";
-    // без настроек ставим только туда, где человек уже работал
-    if (!who.filled && !who.h?.pvz.has(pvzId)) return "не работал на этом пункте";
+    // без настроек ставим только туда, где человек уже работал (кроме новых пунктов: там ещё никто не работал)
+    if (!who.filled && !who.h?.pvz.has(pvzId) && !who.fresh.has(pvzId)) return "не работал на этом пункте";
     if (who.vacations.some((v) => date >= v.from && date <= v.to)) return "отпуск";
     const b = who.busy[weekday(date)];
     if (b?.t === "no") return "занят в этот день недели";

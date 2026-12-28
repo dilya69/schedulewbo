@@ -338,7 +338,9 @@ const Admin = (() => {
     open: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M14 9l3 3-3 3"/>',
   };
   const ico = (k) => `<svg class="li" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LI[k] || ""}</svg>`;
-  try { S.rail = localStorage.getItem("adm-rail") === "1"; } catch (e) { /* без памяти */ }
+  // на телефоне меню по умолчанию свёрнуто в значки, иначе на раздел не остаётся места
+  S.rail = window.innerWidth < 700;
+  try { const saved = localStorage.getItem("adm-rail"); if (saved !== null) S.rail = saved === "1"; } catch (e) { /* без памяти */ }
 
   function nav() {
     $("app").classList.toggle("rail", !!S.rail);

@@ -72,4 +72,14 @@ assert.ok(!r.some((s) => s.date === "2027-02-15" && s.employee_id === "k"));
   assert.strictEqual(made.filter((s) => s.employee_id).length, 21);
 }
 
+// новый пункт (мало смен в истории) можно закрывать людьми своей сети и без настроек
+{
+  const list = [{ ...pvz[0], id: "old", marketplace: "wb" }, { ...pvz[0], id: "new", marketplace: "wb" }, { ...pvz[0], id: "oz", marketplace: "ozon" }];
+  const history = [];
+  for (let d = 1; d <= 31; d++) history.push({ pvz_id: "old", employee_id: "v", shift_date: `2027-01-${String(d).padStart(2, "0")}`, start_time: "09:00:00", end_time: "21:00:00" });
+  const free = { id: "v", name: "v", cfg: null };
+  const used = new Set(AutoPlan.build({ year: 2027, month: 1, pvz: list, places: new Map([["old", { weekday_people: 0, weekend_people: 0 }]]), wishes: new Map(), history, staff: [free] }).filter((s) => s.employee_id).map((s) => s.pvz_id));
+  assert.deepStrictEqual([...used], ["new"]);
+}
+
 console.log("OK   автографик");

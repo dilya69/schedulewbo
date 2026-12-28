@@ -769,8 +769,10 @@ const Api = (() => {
     if (error) throw error;
     return data || [];
   }
-  async function saveAutoStaff(row) {
-    const { error } = await client.from("auto_staff").upsert({ ...row, updated_at: new Date().toISOString() });
+  // одна строка или сразу несколько (выбор пунктов для группы)
+  async function saveAutoStaff(rows) {
+    const updated_at = new Date().toISOString();
+    const { error } = await client.from("auto_staff").upsert([].concat(rows).map((r) => ({ ...r, updated_at })));
     if (error) throw error;
   }
   async function getAutoPvz() {

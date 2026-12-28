@@ -55,15 +55,18 @@ const Api = (() => {
 
   // отправляет файл прямо в Telegram-чат текущего пользователя (обходит
   // блокировку скачивания в WebView)
-  async function sendFileToMe(filename, content) {
+  async function postFile(payload) {
     const res = await fetch(CONFIG.SEND_FILE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
-      body: JSON.stringify({ filename, content }),
+      body: JSON.stringify(payload),
     });
     const body = await res.json();
     if (!res.ok || !body.ok) throw new Error(body.error || "Не удалось отправить файл");
   }
+  // content — текст CSV; base64 — готовый двоичный файл (.xlsx)
+  const sendFileToMe = (filename, content) => postFile({ filename, content });
+  const sendBinaryToMe = (filename, base64) => postFile({ filename, base64 });
 
   // ---------- АВТОИМПОРТ ГРАФИКА (только админ) ----------
   // Несколько ссылок: например, текущий месяц и следующий одновременно.
@@ -804,7 +807,7 @@ const Api = (() => {
   return {
     getAutoStaff, saveAutoStaff, getAutoPvz, saveAutoPvz, getAutoDraft, saveAutoDraft, deleteAutoDraft,
     hasTrainingAccess,
-    login, getCurrentEmployee, isReady, sendFileToMe,
+    login, getCurrentEmployee, isReady, sendFileToMe, sendBinaryToMe,
     getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, getPaySettings, addPaySetting, updatePaySetting, deletePaySetting, bulkCreateFreeMonth,
     getShiftsForMonth, getPayouts, addPayout, deletePayouts, getShiftOverlaps, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,

@@ -25,6 +25,7 @@ js/app.js             мини-приложение целиком (объект
 js/admin.js           ядро админки (Admin: S, section(), act(), modal, toast)
 js/admin-*.js         разделы админки, подключаются через Admin.section / Admin.act
 js/sheet-import.js    разбор графика из Excel (см. «Дубли»)
+js/schedule-xlsx.js   выгрузка графика в .xlsx в виде рабочего файла (тест: scripts/test-schedule-xlsx.js, нужны пакеты exceljs и xlsx)
 js/pay.js             ЕДИНЫЕ правила оплаты смен, бонусов, тикетов (чистая логика, тесты: scripts/test-pay.js)
 js/wish-editor.js     окно отметки дней пожеланий (мини-приложение и админка), стили в css/wish-editor.css
 js/pay-editor.js      общий редактор тарифов для админки и мини-приложения: формы, проверки, план изменений (тесты: scripts/test-pay-editor.js)

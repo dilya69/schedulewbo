@@ -1,6 +1,6 @@
 // supabase/functions/send-file/index.ts
 //
-// Принимает CSV-содержимое от фронтенда и отправляет его как документ
+// Принимает файл от фронтенда (CSV текстом или .xlsx в base64) и отправляет документом
 // в Telegram-чат текущего пользователя через Bot API. Так надёжнее,
 // чем <a download> — в WebView Telegram обычное скачивание часто не работает.
 //
@@ -65,14 +65,16 @@ Deno.serve(async (req) => {
     }
 
     const tgId = payload.tg_id as number;
-    const { filename, content } = await req.json();
-    if (!filename || content === undefined) {
-      return new Response(JSON.stringify({ error: "filename и content обязательны" }), { status: 400, headers: cors });
+    const { filename, content, base64 } = await req.json();
+    if (!filename || (content === undefined && !base64)) {
+      return new Response(JSON.stringify({ error: "filename и content или base64 обязательны" }), { status: 400, headers: cors });
     }
 
     const form = new FormData();
     form.append("chat_id", String(tgId));
-    const blob = new Blob([toUtf16LEBytes(String(content))], { type: "text/csv;charset=utf-16le" });
+    const blob = base64
+      ? new Blob([Uint8Array.from(atob(String(base64)), (c) => c.charCodeAt(0))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
+      : new Blob([toUtf16LEBytes(String(content))], { type: "text/csv;charset=utf-16le" });
     form.append("document", blob, filename);
     form.append("caption", `📄 ${filename}`);
 

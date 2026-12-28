@@ -18,14 +18,7 @@
   const curPvz = () => S.pvz.find((p) => p.id === M.pvzId) || S.pvz[0];
   const hhmm = (t) => String(t || "").slice(0, 5);
   const input = () => ({ pvz: S.pvz, staff: staff(), wishes: M.wishes, history: M.history });
-  const short = (s, p) => {
-    const open = hhmm(p.default_start_time || "09:00"), close = hhmm(p.default_end_time || "21:00");
-    const t = (x) => x.replace(/^0/, "").replace(/:00$/, "");
-    if (s.start <= open && s.end >= close) return "";
-    if (s.start > open && s.end >= close) return `с ${t(s.start)}`;
-    if (s.start <= open) return `до ${t(s.end)}`;
-    return `с ${t(s.start)} до ${t(s.end)}`;
-  };
+  const short = (s, p) => ScheduleXlsx.timeLabel(s.start, s.end, p);
 
   // сколько стоит смена черновика по действующим тарифам
   const money = (s) => A.pay.shiftAmount({ pvz_id: s.pvz_id, shift_date: s.date, start_time: s.start, end_time: s.end, employee_id: s.employee_id, status: "confirmed" }, S.pvz.find((p) => p.id === s.pvz_id));
@@ -155,26 +148,31 @@
     M.busy = false;
   }
 
-  // сетка как в их Excel: блок на пункт, три колонки на день, имя в средней, число в правой
+  // библиотека тяжёлая (около 900 КБ), поэтому грузим только при выгрузке
+  let excelLib = null;
+  const loadExcel = () => (excelLib ||= new Promise((resolve, reject) => {
+    const tag = document.createElement("script");
+    tag.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+    tag.onload = () => resolve(window.ExcelJS);
+    tag.onerror = () => { excelLib = null; tag.remove(); reject(new Error("Не загрузилась библиотека Excel, попробуйте ещё раз")); };
+    document.head.appendChild(tag);
+  }));
+  const base64 = (buf) => {
+    const bytes = new Uint8Array(buf);
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  // в файле людей зовут так, как привыкли писать в графике (псевдоним импорта), иначе как в боте
+  const sheetName = (id) => String(S.employees.find((e) => e.id === id)?.sheet_alias || "").split(/[;\n]/)[0].trim() || shortName(id);
+
   async function excel() {
-    const { csvRow, sendCsv } = A.pay;
-    const offset = (new Date(M.year, M.month, 1).getDay() + 6) % 7, n = new Date(M.year, M.month + 1, 0).getDate();
-    const cols = (week) => week.flatMap((c) => ["", c?.[0] || "", c?.[1] || ""]);
-    let csv = csvRow([A.MONTHS[M.month]]);
-    for (const p of S.pvz) {
-      csv += csvRow([p.sheet_title || auto.pvzName(p)]);
-      csv += csvRow(["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].flatMap((d) => [d, "", ""]));
-      for (let start = 1 - offset; start <= n; start += 7) {
-        const days = Array.from({ length: 7 }, (_, i) => (start + i >= 1 && start + i <= n ? start + i : null));
-        const names = days.map((d) => (!d ? [] : M.draft.filter((s) => s.pvz_id === p.id && s.date === AutoPlan.isoDate(M.year, M.month, d))
-          .map((s) => `${s.employee_id ? shortName(s.employee_id) : "?"} ${short(s, p)}`.trim())));
-        csv += csvRow(cols(days.map((d) => ["", d || ""])));
-        for (let r = 0; r < Math.max(1, ...names.map((x) => x.length)); r++) csv += csvRow(cols(names.map((x) => [x[r] || "", ""])));
-      }
-      csv += csvRow([""]);
-    }
-    try { await sendCsv(csv, `График_${A.MONTHS[M.month]}_${M.year}.csv`); }
-    catch (e) { toast("🚫 " + (e.message || e)); }
+    try {
+      toast("⏳ Собираю файл…");
+      const wb = ScheduleXlsx.build(await loadExcel(), { year: M.year, month: M.month, pvz: S.pvz, shifts: M.draft, name: sheetName });
+      await Api.sendBinaryToMe(`График_${A.MONTHS[M.month]}_${M.year}.xlsx`, base64(await wb.xlsx.writeBuffer()));
+      toast("✅ Файл отправлен вам в Telegram");
+    } catch (e) { toast("🚫 Не удалось выгрузить: " + (e.message || e)); }
   }
 
   auto.month = { enter, view };

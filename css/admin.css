@@ -355,8 +355,8 @@ textarea.fld,.bcta{width:100%;box-sizing:border-box;font-family:inherit;line-hei
   main{padding:14px 10px}
   h1{font-size:22px}
   .ttl{flex-wrap:wrap}
-  .layout{grid-template-columns:minmax(0,1fr)}
-  .tcard,.calbox{overflow-x:auto}
+  .layout,.two,.wgrid{grid-template-columns:minmax(0,1fr)}
+  .tcard,.calbox,.card.side{overflow-x:auto}
   .calbox .grid{min-width:660px}
   .calbox .c{padding:28px 3px 6px;gap:4px;min-height:110px}
   .calbox .ch{font-size:12px;padding:6px 3px;border-radius:9px}

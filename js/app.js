@@ -674,26 +674,27 @@ const App = (() => {
     });
   }
 
-  // ---------------- CSV ----------------
-  function csvField(v) {
-    const s = String(v ?? "");
-    if (/["\t\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
-    return s;
-  }
-  function csvRow(fields) {
-    return fields.map(csvField).join("\t") + "\r\n";
-  }
-
-  async function deliverCsv(csv, filename) {
+  // ---------------- ОТЧЁТЫ В EXCEL ----------------
+  // make(ExcelJS) собирает книгу (js/report-xlsx.js), файл приходит в чат с ботом
+  async function deliverReport(filename, make) {
     if (state.demo) { toast("В демо-режиме экспорт недоступен"); return; }
     try {
       toast("⏳ Отправляю файл в Telegram...");
-      await Api.sendFileToMe(filename, csv);
+      const wb = make(await ReportXlsx.load());
+      await Api.sendBinaryToMe(filename, await ReportXlsx.base64(wb));
       toast("✅ Файл отправлен вам в Telegram");
     } catch (e) {
       toast("🚫 Не удалось отправить файл: " + e.message);
     }
   }
+  // смена и бонус в виде строки отчёта
+  const reportShift = (s, name, pvz = state.pvz.find((p) => p.id === s.pvz_id)) => ({
+    date: s.shift_date, pvz: pvz?.name || "", name, status: s.status, worked: Pay.isWorked(s),
+    start: s.duration_minutes ? fmtDuration(s.duration_minutes) : s.no_time ? "" : s.start_time?.slice(0, 5),
+    end: s.duration_minutes || s.no_time ? "" : s.end_time?.slice(0, 5),
+    amount: s.employee_id ? moneyVal(shiftAmount(s, pvz)) : "",
+  });
+  const reportBonus = (b) => ({ name: fullName(state.employees.find((e) => e.id === b.employee_id)) || "—", kind: b.kind, amount: b.amount, reason: b.reason || "" });
 
   // ---------------- ВКЛАДКИ ----------------
   function switchTab(tabId) {
@@ -2397,16 +2398,9 @@ const App = (() => {
     try {
       const name = state.employees.find((e) => e.id === employeeId)?.full_name || "employee";
       const data = await Api.getEmployeeFullHistory(employeeId);
-      let csv = csvRow(["Тип", "Дата/Месяц", "ПВЗ", "Начало", "Конец", "Сумма", "Причина"]);
-      data.shifts.forEach((s) => {
-        const pvz = s.pvz || state.pvz.find((p) => p.id === s.pvz_id);
-        const amount = moneyVal(shiftAmount(s, pvz));
-        csv += csvRow(["Смена", s.shift_date, pvz?.name || "", s.duration_minutes ? fmtDuration(s.duration_minutes) : (s.start_time?.slice(0,5) || ""), s.duration_minutes ? "" : (s.end_time?.slice(0,5) || ""), amount, ""]);
-      });
-      data.bonusesFines.forEach((b) => {
-        csv += csvRow([b.kind === "bonus" ? "Бонус" : "Штраф", b.period_month, "", "", "", b.amount, b.reason || ""]);
-      });
-      await deliverCsv(csv, `${name.replace(/\s+/g, "_")}_история.csv`);
+      const list = data.shifts.map((s) => reportShift(s, name, s.pvz || state.pvz.find((p) => p.id === s.pvz_id)));
+      const bonuses = data.bonusesFines.map((b) => ({ name, kind: b.kind, amount: b.amount, month: b.period_month, reason: [String(b.period_month).slice(0, 7), b.reason].filter(Boolean).join(" · ") }));
+      await deliverReport(`${name.replace(/\s+/g, "_")}_история.xlsx`, (ExcelJS) => ReportXlsx.history(ExcelJS, { name, list, bonuses }));
     } catch (e) {
       toast("🚫 " + e.message);
     }
@@ -3934,8 +3928,7 @@ const App = (() => {
   }
 
   function buildPayroll() {
-    let csv = csvRow(["Сотрудник", "Смены", "Сумма по тарифам", "Бонусы", "Штрафы", "Итого", "Плюсики и звёздочки"]);
-    state.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e)).forEach((e) => {
+    const people = state.employees.filter((e) => (e.is_active !== false || e.terminated_at) && !isBoss(e)).map((e) => {
       const empShifts = state.shifts.filter((s) => s.employee_id === e.id && inPayPeriod(s.shift_date, state.payPeriod));
       const base = empShifts.reduce((sum, s) => sum + shiftAmount(s, state.pvz.find((p) => p.id === s.pvz_id)), 0);
       const bf = state.bonusesFines.filter((b) => b.employee_id === e.id && bfInPeriod(b, state.payPeriod));
@@ -3944,37 +3937,23 @@ const App = (() => {
       const alSum = allowancesFor(e.id, state.payPeriod).reduce((s, a) => s + a.amount, 0);
       const accSum = acceptanceFor(e.id, state.payPeriod);
       const total = base + bonusSum + alSum + accSum - fineSum;
-      csv += csvRow([fullName(e), empShifts.filter(Pay.isWorked).length, moneyVal(base), moneyVal(bonusSum + alSum + accSum), fineSum, moneyVal(total), Pay.marksLabel(empShifts)]);
+      return { name: fullName(e), shifts: empShifts.filter(Pay.isWorked).length, base: moneyVal(base), bonus: moneyVal(bonusSum + alSum + accSum), fine: fineSum, total: moneyVal(total), marks: Pay.marksLabel(empShifts) };
     });
-    return { csv, name: `payroll_${state.year}_${state.month + 1}${periodSuffix()}.csv` };
+    const { year, month, payPeriod: period } = state;
+    return { name: `зарплата_${year}_${month + 1}${periodSuffix()}.xlsx`, make: (ExcelJS) => ReportXlsx.payroll(ExcelJS, { year, month, period, people }) };
   }
 
   function buildShifts() {
-    let csv = csvRow(["Дата", "ПВЗ", "Сотрудник", "Начало", "Конец", "Статус", "Сумма"]);
-    state.shifts.filter((s) => inPayPeriod(s.shift_date, state.payPeriod)).slice().sort((a, b) => a.shift_date.localeCompare(b.shift_date)).forEach((s) => {
-      const pvz = state.pvz.find((p) => p.id === s.pvz_id);
-      const empName = fullName(s.employees);
-      const amount = s.employee_id ? moneyVal(shiftAmount(s, pvz)) : "";
-      csv += csvRow([s.shift_date, pvz?.name || "", empName, s.duration_minutes ? fmtDuration(s.duration_minutes) : s.start_time?.slice(0,5), s.duration_minutes ? "" : s.end_time?.slice(0,5), s.status, amount]);
-    });
-    return { csv, name: `смены_${state.year}_${state.month + 1}${periodSuffix()}.csv` };
+    const list = state.shifts.filter((s) => inPayPeriod(s.shift_date, state.payPeriod)).map((s) => reportShift(s, fullName(s.employees)));
+    const { year, month, payPeriod: period } = state;
+    return { name: `смены_${year}_${month + 1}${periodSuffix()}.xlsx`, make: (ExcelJS) => ReportXlsx.shifts(ExcelJS, { year, month, period, list }) };
   }
 
   function buildMonth() {
-    let csv = csvRow(["Дата", "ПВЗ", "Сотрудник", "Начало", "Конец", "Статус", "Сумма"]);
-    state.shifts.slice().sort((a, b) => a.shift_date.localeCompare(b.shift_date)).forEach((s) => {
-      const pvz = state.pvz.find((p) => p.id === s.pvz_id);
-      const empName = fullName(s.employees);
-      const amount = s.employee_id ? moneyVal(shiftAmount(s, pvz)) : "";
-      csv += csvRow([s.shift_date, pvz?.name || "", empName, s.duration_minutes ? fmtDuration(s.duration_minutes) : s.start_time?.slice(0,5), s.duration_minutes ? "" : s.end_time?.slice(0,5), s.status, amount]);
-    });
-    csv += "\r\n" + csvRow(["Бонусы/Штрафы"]);
-    csv += csvRow(["Сотрудник", "Тип", "Сумма", "Причина"]);
-    state.bonusesFines.forEach((b) => {
-      const emp = state.employees.find((e) => e.id === b.employee_id);
-      csv += csvRow([fullName(emp) || "—", b.kind === "bonus" ? "Бонус" : "Штраф", b.amount, b.reason || ""]);
-    });
-    return { csv, name: `данные_${state.year}_${state.month + 1}.csv` };
+    const list = state.shifts.map((s) => reportShift(s, fullName(s.employees)));
+    const bonuses = state.bonusesFines.map(reportBonus);
+    const { year, month } = state;
+    return { name: `данные_${year}_${month + 1}.xlsx`, make: (ExcelJS) => ReportXlsx.month(ExcelJS, { year, month, list, bonuses }) };
   }
 
   // ---------------- ДАННЫЕ (выгрузки за прошлый и текущий месяц) ----------------
@@ -4015,7 +3994,7 @@ const App = (() => {
       <div class="period-toggle">${opt("full", "Весь месяц")}${opt("first", "1–15")}${opt("second", "16–конец")}</div>
       ${card(prev, `удалится ${first(next)}`, true)}
       ${card(cur, `хранится до ${first(after)}`, false)}
-      <div class="imp-hint">Файлы приходят в чат с ботом (.csv, открываются в Excel).</div>`;
+      <div class="imp-hint">Файлы приходят в чат с ботом (Excel).</div>`;
   }
 
   // Выгрузка за любой месяц: грузим его данные, на время расчёта подставляем в state и сразу возвращаем.
@@ -4033,7 +4012,7 @@ const App = (() => {
         Object.assign(state, { year, month, shifts, bonusesFines, acceptance, payPeriod: kind === "all" ? "full" : dataPeriod });
         file = kind === "payroll" ? buildPayroll() : kind === "shifts" ? buildShifts() : buildMonth();
       } finally { Object.assign(state, keep); }
-      await deliverCsv(file.csv, file.name);
+      await deliverReport(file.name, file.make);
     } catch (e) {
       toast("🚫 " + (e.message || e));
     }

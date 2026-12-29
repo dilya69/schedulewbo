@@ -204,14 +204,10 @@
     try {
       const name = byId(id)?.full_name || "employee";
       const data = await Api.getEmployeeFullHistory(id);
-      const { csvRow, sendCsv, shiftAmount, money } = A.pay;
-      let csv = csvRow(["Тип", "Дата/Месяц", "ПВЗ", "Начало", "Конец", "Сумма", "Причина"]);
-      data.shifts.forEach((s) => {
-        const pvz = s.pvz || S.pvz.find((p) => p.id === s.pvz_id);
-        csv += csvRow(["Смена", s.shift_date, pvz?.name || "", s.duration_minutes ? `${s.duration_minutes / 60} ч` : (s.start_time?.slice(0, 5) || ""), s.duration_minutes ? "" : (s.end_time?.slice(0, 5) || ""), money(shiftAmount(s, pvz)), ""]);
-      });
-      data.bonusesFines.forEach((b) => { csv += csvRow([b.kind === "bonus" ? "Бонус" : "Штраф", b.period_month, "", "", "", b.amount, b.reason || ""]); });
-      await sendCsv(csv, `${name.replace(/\s+/g, "_")}_история.csv`);
+      const { sendReport, reportShift } = A.pay;
+      const list = data.shifts.map((s) => ({ ...reportShift(s), pvz: (s.pvz || S.pvz.find((p) => p.id === s.pvz_id))?.name || "", name }));
+      const bonuses = data.bonusesFines.map((b) => ({ name, kind: b.kind, amount: b.amount, month: b.period_month, reason: [String(b.period_month).slice(0, 7), b.reason].filter(Boolean).join(" · ") }));
+      await sendReport(`${name.replace(/\s+/g, "_")}_история.xlsx`, (ExcelJS) => ReportXlsx.history(ExcelJS, { name, list, bonuses }));
     } catch (e) { toast("🚫 " + (e.message || e)); }
   });
   A.act("emp-sched", (id) => {

@@ -1,11 +1,13 @@
 // supabase/functions/send-monthly-report/index.ts
 //
 // Запускается по расписанию (см. sql/migration_monthly_report.sql) —
-// за несколько дней до автоочистки (1 числа) сама формирует CSV
+// за несколько дней до автоочистки (1 числа) сама формирует Excel
 // с данными за прошлый месяц (он вот-вот удалится), и присылает его
 // каждому админу документом в Telegram. Заходить в приложение не нужно.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import ExcelJS from "npm:exceljs@4.4.0";
+import "../_shared/report-xlsx.js"; // кладёт ReportXlsx в globalThis
 
 const BOT_TOKEN = Deno.env.get("BOT_TOKEN")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -13,19 +15,6 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const API = `https://api.telegram.org/bot${BOT_TOKEN}`;
 
 const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
-
-// ---------- CSV ----------
-// Разделитель — табуляция; кодировка (см. sendDocumentToChat ниже) — UTF-16LE
-// с BOM, "родной" юникод-формат Excel — так кириллица не превращается
-// в кракозябры ни на одной версии Excel, включая мобильную.
-function csvField(v: unknown): string {
-  const s = String(v ?? "");
-  if (/["\t\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
-  return s;
-}
-function csvRow(fields: unknown[]): string {
-  return fields.map(csvField).join("\t") + "\r\n";
-}
 
 // ---------- расчёт суммы за смену (те же правила, что в приложении, js/app.js) ----------
 // Полная смена (от открытия до закрытия ПВЗ) = pvz.full_shift_pay.
@@ -150,24 +139,10 @@ function shiftAmount(shift: any, pvz: any, firstShiftByEmp: Map<string, string>,
   return ((e0 - s0) / 60) * rate;
 }
 
-// строка -> байты UTF-16LE с BOM (см. комментарий у csvRow выше)
-function toUtf16LEBytes(str: string): Uint8Array {
-  const buf = new Uint8Array(2 + str.length * 2);
-  buf[0] = 0xff;
-  buf[1] = 0xfe;
-  for (let i = 0; i < str.length; i++) {
-    const code = str.charCodeAt(i);
-    buf[2 + i * 2] = code & 0xff;
-    buf[2 + i * 2 + 1] = (code >> 8) & 0xff;
-  }
-  return buf;
-}
-
-async function sendDocumentToChat(chatId: number, filename: string, content: string, caption: string) {
+async function sendDocumentToChat(chatId: number, filename: string, file: Uint8Array, caption: string) {
   const form = new FormData();
   form.append("chat_id", String(chatId));
-  const blob = new Blob([toUtf16LEBytes(content)], { type: "text/csv;charset=utf-16le" });
-  form.append("document", blob, filename);
+  form.append("document", new Blob([file], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), filename);
   form.append("caption", caption);
   await fetch(`${API}/sendDocument`, { method: "POST", body: form });
 }
@@ -223,37 +198,27 @@ Deno.serve(async (req) => {
       if (!cur || s.shift_date < cur) firstShiftByEmp.set(s.employee_id, s.shift_date);
     });
 
-    let csv = csvRow(["Дата", "ПВЗ", "Сотрудник", "Начало", "Конец", "Статус", "Сумма"]);
-    (shifts ?? []).sort((a: any, b: any) => a.shift_date.localeCompare(b.shift_date)).forEach((s: any) => {
+    const list = (shifts ?? []).map((s: any) => {
       const pvz = pvzById.get(s.pvz_id);
-      const amount = s.employee_id ? Math.round(shiftAmount(s, pvz, firstShiftByEmp, rulesByPvz, personalByEmp, paySettings ?? null)) : "";
-      const name = (s.employees?.full_name ?? "") + (s.plus ? "+" : "") + (s.no_time ? "*" : "") + (s.status === "tentative" ? "?" : "");
-      csv += csvRow([s.shift_date, pvz?.name ?? "", name, s.no_time ? "" : String(s.start_time).slice(0,5), s.no_time ? "" : String(s.end_time).slice(0,5), s.status, amount]);
+      return {
+        date: s.shift_date, pvz: pvz?.name ?? "", status: s.status, worked: !s.no_time && s.status !== "tentative",
+        name: s.employees?.full_name ? s.employees.full_name + (s.plus ? "+" : "") + (s.no_time ? "*" : "") + (s.status === "tentative" ? "?" : "") : "",
+        start: s.no_time ? "" : String(s.start_time).slice(0, 5), end: s.no_time ? "" : String(s.end_time).slice(0, 5),
+        amount: s.employee_id ? Math.round(shiftAmount(s, pvz, firstShiftByEmp, rulesByPvz, personalByEmp, paySettings ?? null)) : "",
+      };
     });
-    for (const [field, title] of [["plus", "Плюсики"], ["no_time", "Звёздочки"]]) {
-      const marks = new Map<string, string[]>();
-      (shifts ?? []).filter((s: any) => s[field] && s.status !== "tentative" && s.employee_id).forEach((s: any) => {
-        const n = s.employees?.full_name ?? "—";
-        marks.set(n, [...(marks.get(n) ?? []), `${s.shift_date.slice(8, 10)}.${s.shift_date.slice(5, 7)}`]);
-      });
-      csv += "\r\n" + csvRow([title]);
-      csv += csvRow(["Сотрудник", "Сколько", "Даты"]);
-      marks.forEach((dates, n) => { csv += csvRow([n, dates.length, dates.join(", ")]); });
-    }
-    csv += "\r\n" + csvRow(["Бонусы/Штрафы"]);
-    csv += csvRow(["Сотрудник", "Тип", "Сумма", "Причина"]);
-    (bf ?? []).forEach((b: any) => {
-      csv += csvRow([b.employees?.full_name ?? "—", b.kind === "bonus" ? "Бонус" : "Штраф", b.amount, b.reason ?? ""]);
-    });
+    const bonuses = (bf ?? []).map((b: any) => ({ name: b.employees?.full_name ?? "—", kind: b.kind, amount: b.amount, reason: b.reason ?? "" }));
+    const book = (globalThis as any).ReportXlsx.month(ExcelJS, { year, month, list, bonuses });
+    const file = new Uint8Array(await book.xlsx.writeBuffer());
 
     const monthsRu = ["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
-    const filename = `данные_${year}_${month + 1}.csv`;
+    const filename = `данные_${year}_${month + 1}.xlsx`;
     const caption = `📄 Автоотчёт: данные за ${monthsRu[month]} ${year} будут удалены, как только начнётся новый месяц (1 числа). Сохраните этот файл, если нужно. Раздел «Бонусы/Штрафы» виден только администраторам — сотрудникам этот файл пересылать не нужно.`;
 
     let sent = 0;
     for (const a of admins) {
       if (a.tg_id && a.tg_id > 0) {
-        await sendDocumentToChat(a.tg_id, filename, csv, caption);
+        await sendDocumentToChat(a.tg_id, filename, file, caption);
         sent++;
       }
     }

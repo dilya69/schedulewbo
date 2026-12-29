@@ -151,19 +151,24 @@
       <div class="mut" style="margin-top:12px">Нажми на строку, чтобы увидеть смены и надбавки. Начальники (Иван, Светлана) в расчёт не входят.</div>`;
   }
 
-  // ---- CSV (приходит в Telegram: прямое скачивание в WebView заблокировано) ----
-  const csvField = (v) => { const s = String(v ?? ""); return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const csvRow = (a) => a.map(csvField).join(";") + "\r\n";
+  // ---- отчёты в Excel (приходят в Telegram: прямое скачивание в WebView заблокировано) ----
   const suffix = () => (P.period === "first" ? "_1-15" : P.period === "second" ? "_16-конец" : "");
-  async function sendCsv(csv, name) {
+  async function sendReport(name, make) {
     try {
       toast("⏳ Отправляю файл в Telegram…");
-      await Api.sendFileToMe(name, csv);
+      await Api.sendBinaryToMe(name, await ReportXlsx.base64(make(await ReportXlsx.load())));
       toast("✅ Файл отправлен вам в Telegram");
     } catch (e) { toast("🚫 Не удалось отправить файл: " + (e.message || e)); }
   }
+  // смена в виде строки отчёта
+  const reportShift = (s) => {
+    const p = S.pvz.find((x) => x.id === s.pvz_id);
+    return { date: s.shift_date, pvz: p?.name || "", name: fullName(s.employees), status: s.status, worked: Pay.isWorked(s),
+      start: s.duration_minutes ? `${s.duration_minutes / 60} ч` : s.no_time ? "" : s.start_time?.slice(0, 5),
+      end: s.duration_minutes || s.no_time ? "" : s.end_time?.slice(0, 5), amount: s.employee_id ? money(shiftAmount(s, p)) : "" };
+  };
 
-  A.pay = { shiftAmount, rub, isBoss, csvRow, sendCsv, money, inPeriod, bfIn, isRound: () => P.round, getPeriod: () => P.period, setPeriod: (v) => { P.period = v; }, enter };
+  A.pay = { shiftAmount, rub, isBoss, sendReport, reportShift, money, inPeriod, bfIn, isRound: () => P.round, getPeriod: () => P.period, setPeriod: (v) => { P.period = v; }, enter };
   A.section("pay", { view, enter });
   A.act("pay-view", (v) => { P.view = v; P.half = null; P.open = null; A.render(); });
   A.act("pay-mark", async (arg) => {
@@ -194,16 +199,11 @@
     A.render();
   });
   A.act("pay-export", () => {
-    let csv = csvRow(["Сотрудник", "Смены", "Сумма по тарифам", "Бонусы", "Штрафы", "Итого", "Плюсики и звёздочки"]);
-    compute().forEach((r) => { csv += csvRow([fullName(r.e), r.shifts.filter(Pay.isWorked).length, money(r.base), money(r.bonus + r.tickets + r.acc), r.fine, money(r.total), Pay.marksLabel(r.shifts)]); });
-    sendCsv(csv, `payroll_${S.year}_${S.month + 1}${suffix()}.csv`);
+    const people = compute().map((r) => ({ name: fullName(r.e), shifts: r.shifts.filter(Pay.isWorked).length, base: money(r.base), bonus: money(r.bonus + r.tickets + r.acc), fine: r.fine, total: money(r.total), marks: Pay.marksLabel(r.shifts) }));
+    sendReport(`зарплата_${S.year}_${S.month + 1}${suffix()}.xlsx`, (ExcelJS) => ReportXlsx.payroll(ExcelJS, { year: S.year, month: S.month, period: P.period, people }));
   });
   A.act("pay-export-shifts", () => {
-    let csv = csvRow(["Дата", "ПВЗ", "Сотрудник", "Начало", "Конец", "Статус", "Сумма"]);
-    S.shifts.filter((s) => inPeriod(s.shift_date, P.period)).slice().sort((a, b) => a.shift_date.localeCompare(b.shift_date)).forEach((s) => {
-      const p = S.pvz.find((x) => x.id === s.pvz_id);
-      csv += csvRow([s.shift_date, p?.name || "", fullName(s.employees), s.duration_minutes ? `${s.duration_minutes / 60} ч` : s.start_time?.slice(0, 5), s.duration_minutes ? "" : s.end_time?.slice(0, 5), s.status, s.employee_id ? money(shiftAmount(s, p)) : ""]);
-    });
-    sendCsv(csv, `смены_${S.year}_${S.month + 1}${suffix()}.csv`);
+    const list = S.shifts.filter((s) => inPeriod(s.shift_date, P.period)).map(reportShift);
+    sendReport(`смены_${S.year}_${S.month + 1}${suffix()}.xlsx`, (ExcelJS) => ReportXlsx.shifts(ExcelJS, { year: S.year, month: S.month, period: P.period, list }));
   });
 })();

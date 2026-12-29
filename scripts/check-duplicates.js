@@ -1,11 +1,11 @@
 // Проверка перед коммитом: node scripts/check-duplicates.js
 // Браузер берёт парсер графика из js/, edge-функция из supabase/functions/_shared/ (CLI не пускает импорт за пределы папки функций).
-// Копии должны быть байт в байт одинаковыми. Источник правды: js/sheet-import.js.
+// Копии должны быть байт в байт одинаковыми. Источник правды: файлы из js/.
 const fs = require("fs");
 const path = require("path");
 
 const root = path.join(__dirname, "..");
-const PAIRS = [["js/sheet-import.js", "supabase/functions/_shared/sheet-import.js"]];
+const PAIRS = ["sheet-import.js", "report-xlsx.js"].map((f) => [`js/${f}`, `supabase/functions/_shared/${f}`]);
 
 let bad = 0;
 for (const [src, copy] of PAIRS) {
@@ -14,6 +14,6 @@ for (const [src, copy] of PAIRS) {
   if (!same) bad++;
 }
 if (bad) {
-  console.error(`\nКопии разошлись. Скопируй ${PAIRS[0][0]} поверх ${PAIRS[0][1]}.`);
+  console.error("\nКопии разошлись. Скопируй файл из js/ поверх копии в _shared/.");
   process.exit(1);
 }

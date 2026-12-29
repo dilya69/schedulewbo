@@ -197,22 +197,17 @@
         ${card("Ведомость по зарплате", "Сотрудники, смены, суммы по тарифам, бонусы, штрафы, итого. Учитывается выбранный период.", "pay-export", "Отправить в Telegram")}
         ${card("Все смены периода", "Дата, ПВЗ, сотрудник, время, статус, сумма. Учитывается выбранный период.", "pay-export-shifts", "Отправить в Telegram")}
         ${card("Все данные месяца", "Смены и бонусы/штрафы за весь месяц одним файлом.", "exp-month", "Отправить в Telegram")}</div>
-      <div class="mut" style="margin-top:14px">Файлы приходят тебе в чат с ботом (.csv, открываются в Excel).</div>`;
+      <div class="mut" style="margin-top:14px">Файлы приходят тебе в чат с ботом (Excel).</div>`;
   }
   A.section("export", { view: expView, enter: () => A.pay.enter() });
   A.act("exp-period", (v) => { A.pay.setPeriod(v); A.render(); });
   A.act("exp-month", async () => {
     try {
-      const { csvRow, sendCsv, shiftAmount, money } = A.pay;
+      const { sendReport, reportShift } = A.pay;
       const [shifts, bf] = await Promise.all([Api.getShiftsForMonth(S.year, S.month), Api.getBonusesFines(S.year, S.month)]);
-      let csv = csvRow(["Дата", "ПВЗ", "Сотрудник", "Начало", "Конец", "Статус", "Сумма"]);
-      shifts.slice().sort((a, b) => a.shift_date.localeCompare(b.shift_date)).forEach((s) => {
-        const p = S.pvz.find((x) => x.id === s.pvz_id);
-        csv += csvRow([s.shift_date, p?.name || "", fullName(s.employees), s.duration_minutes ? `${s.duration_minutes / 60} ч` : s.start_time?.slice(0, 5), s.duration_minutes ? "" : s.end_time?.slice(0, 5), s.status, s.employee_id ? money(shiftAmount(s, p)) : ""]);
-      });
-      csv += "\r\n" + csvRow(["Бонусы/Штрафы"]) + csvRow(["Сотрудник", "Тип", "Сумма", "Причина"]);
-      bf.forEach((b) => { csv += csvRow([fullName(S.employees.find((e) => e.id === b.employee_id)) || "—", b.kind === "bonus" ? "Бонус" : "Штраф", b.amount, b.reason || ""]); });
-      await sendCsv(csv, `данные_${S.year}_${S.month + 1}.csv`);
+      const list = shifts.map(reportShift);
+      const bonuses = bf.map((b) => ({ name: fullName(S.employees.find((e) => e.id === b.employee_id)) || "—", kind: b.kind, amount: b.amount, reason: b.reason || "" }));
+      await sendReport(`данные_${S.year}_${S.month + 1}.xlsx`, (ExcelJS) => ReportXlsx.month(ExcelJS, { year: S.year, month: S.month, list, bonuses }));
     } catch (e) { toast("🚫 " + (e.message || e)); }
   });
 

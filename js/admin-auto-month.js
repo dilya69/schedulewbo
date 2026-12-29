@@ -148,29 +148,14 @@
     M.busy = false;
   }
 
-  // библиотека тяжёлая (около 900 КБ), поэтому грузим только при выгрузке
-  let excelLib = null;
-  const loadExcel = () => (excelLib ||= new Promise((resolve, reject) => {
-    const tag = document.createElement("script");
-    tag.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
-    tag.onload = () => resolve(window.ExcelJS);
-    tag.onerror = () => { excelLib = null; tag.remove(); reject(new Error("Не загрузилась библиотека Excel, попробуйте ещё раз")); };
-    document.head.appendChild(tag);
-  }));
-  const base64 = (buf) => {
-    const bytes = new Uint8Array(buf);
-    let s = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return btoa(s);
-  };
   // в файле людей зовут так, как привыкли писать в графике (псевдоним импорта), иначе как в боте
   const sheetName = (id) => String(S.employees.find((e) => e.id === id)?.sheet_alias || "").split(/[;\n]/)[0].trim() || shortName(id);
 
   async function excel() {
     try {
       toast("⏳ Собираю файл…");
-      const wb = ScheduleXlsx.build(await loadExcel(), { year: M.year, month: M.month, pvz: S.pvz, shifts: M.draft, name: sheetName });
-      await Api.sendBinaryToMe(`График_${A.MONTHS[M.month]}_${M.year}.xlsx`, base64(await wb.xlsx.writeBuffer()));
+      const wb = ScheduleXlsx.build(await ReportXlsx.load(), { year: M.year, month: M.month, pvz: S.pvz, shifts: M.draft, name: sheetName });
+      await Api.sendBinaryToMe(`График_${A.MONTHS[M.month]}_${M.year}.xlsx`, await ReportXlsx.base64(wb));
       toast("✅ Файл отправлен вам в Telegram");
     } catch (e) { toast("🚫 Не удалось выгрузить: " + (e.message || e)); }
   }

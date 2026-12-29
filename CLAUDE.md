@@ -26,6 +26,7 @@ js/admin.js           ядро админки (Admin: S, section(), act(), modal
 js/admin-*.js         разделы админки, подключаются через Admin.section / Admin.act
 js/sheet-import.js    разбор графика из Excel (см. «Дубли»)
 js/schedule-xlsx.js   выгрузка графика в .xlsx в виде рабочего файла (тест: scripts/test-schedule-xlsx.js, нужны пакеты exceljs и xlsx)
+js/report-xlsx.js     отчёты в .xlsx (зарплата, смены, месяц, история); копия в _shared/ для отчёта 28-го (тест: scripts/test-report-xlsx.js)
 js/pay.js             ЕДИНЫЕ правила оплаты смен, бонусов, тикетов (чистая логика, тесты: scripts/test-pay.js)
 js/wish-editor.js     окно отметки дней пожеланий (мини-приложение и админка), стили в css/wish-editor.css
 js/pay-editor.js      общий редактор тарифов для админки и мини-приложения: формы, проверки, план изменений (тесты: scripts/test-pay-editor.js)
@@ -47,7 +48,7 @@ scripts/              проверки перед коммитом (test-pay.js,
 - Новая таблица или колонка: сразу RLS-политики, проверка через get_advisors после миграции.
 - Оплата смены считается по ПВЗ и времени начала (полная / почасовая до и после «вечернего» часа), плюс ручная сумма `shifts.custom_amount`. Параметры хранятся в `pvz` (полная смена, часы работы), `pvz_pay_rules` (фикс. суммы по промежуткам) и `pay_settings` (общие ставки ₽/ч, вечерний час, ставки стажёра).
 - Импорт графика: `source='sheet'` помечает смены из импорта, только их импорт вправе удалять.
-- Экспорты уходят документом в Telegram через `send-file`, а не скачиванием (в WebView скачивание блокируется).
+- Отчёты собираются в `js/report-xlsx.js` и уходят документом в Telegram через `send-file`, а не скачиванием (в WebView скачивание блокируется).
 
 ## Edge-функции
 
@@ -57,10 +58,10 @@ scripts/              проверки перед коммитом (test-pay.js,
 | `bot-webhook` (~1900 строк) | `bot-webhook` | бот: личные команды и кнопки, группы (/help, /today, /need, /settings), обработка кнопок рассылок |
 | `send-reminders` | `send-reminders` | напоминания о сменах и админам о последней смене перед зарплатой, cron каждые 5 минут |
 | `notify-event` | `notify-event` | уведомления о заявках |
-| `send-monthly-report` | `send-monthly-report` | CSV-отчёт админам, 28-го числа |
+| `send-monthly-report` | `send-monthly-report` | Excel-отчёт админам, 28-го числа |
 | `broadcast-check` | `broadcast-check` | рассылка «сверьте смены» и обычные рассылки (вызывает админ из приложения) |
 | `sync-schedule` | **`dynamic-endpoint`** | автоимпорт графика с Яндекс Диска (cron каждые 30 минут и кнопка «Обновить сейчас») |
-| `send-file` | `send-file` | отправка CSV-экспортов в Telegram документом |
+| `send-file` | `send-file` | отправка выгрузок (.xlsx) в Telegram документом |
 
 `dynamic-endpoint`, `send-monthly-report`, `send-reminders` и `bot-webhook` в Supabase — обёртки в одну строку: они импортируют код из репозитория по raw-ссылке на конкретный коммит. Чтобы выкатить новую версию: пуш в `main`, затем заменить SHA в обёртке на SHA запушенного коммита (деплой через MCP, только с разрешения; перед этим сверить код по старому SHA с репозиторием, чтобы не затереть правки). Код по ссылке упаковывается в момент деплоя (при запуске GitHub не нужен). У остальных функций не проверял, смотреть через `get_edge_function`.
 
@@ -78,7 +79,8 @@ scripts/              проверки перед коммитом (test-pay.js,
 ## Конвенции и подводные камни
 
 - **Кэш:** в `index.html` и `admin.html` у скриптов и стилей стоит `?v=ГГГГММДДбуква`. Менял файл, поднимай версию в html, иначе Telegram отдаст старое.
-- **Дубли (две оставшиеся копии, проверять скриптами):**
+- **Дубли (копии, проверять скриптами):**
+  - отчёты: источник `js/report-xlsx.js`, копия `supabase/functions/_shared/report-xlsx.js`
   - парсер графика: источник `js/sheet-import.js`, копия `supabase/functions/_shared/sheet-import.js` (CLI не пускает импорт за пределы папки функций). Правишь источник, копируешь поверх, запускаешь `node scripts/check-duplicates.js`
   - расчёт оплаты: источник `js/pay.js`, копия логики в `send-monthly-report/index.ts` (отчёт 28-го). Ставки и запасной `FIXED_PAY` сверяет `node scripts/test-pay.js` (падает, если копия разошлась), остальное при правке `pay.js` повторять в отчёте вручную
 - Перед коммитом: `node scripts/test-pay.js && node scripts/test-pay-editor.js && node scripts/test-shift-clock.js && node scripts/test-payout.js && node scripts/test-plus.js && node scripts/test-reminders.js && node scripts/test-auto-plan.js && node scripts/check-duplicates.js`.

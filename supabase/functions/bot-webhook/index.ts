@@ -335,7 +335,7 @@ async function buildSchedule(period: string, pvzId: string, plain = false, onlyI
       for (const p of selected) {
         const ps = day.filter((s: any) => s.pvz_id === p.id);
         if (!ps.length) continue;
-        lines.push(`${mpDot(p)} <b>${esc(p.name)}</b>${p.marketplace ? ` (${esc(p.marketplace)})` : ""}`);
+        lines.push(`${mpDot(p)} <b>${esc(p.name)}</b>${mpSuffix(p)}`);
         for (const s of ps) lines.push(shiftLine(s, names));
       }
     } else {
@@ -346,6 +346,10 @@ async function buildSchedule(period: string, pvzId: string, plain = false, onlyI
   }
   return splitBlocks(header, blocks);
 }
+
+// площадку дописываем, только если её нет в самом названии («Тургенева WB» — без «(wb)»)
+const mpSuffix = (p: any) =>
+  p.marketplace && !String(p.name).toLowerCase().includes(String(p.marketplace).toLowerCase()) ? ` (${esc(p.marketplace)})` : "";
 
 // кружок по площадке: Ozon — синий, WB — фиолетово-розовый
 const mpDot = (p: any) => {

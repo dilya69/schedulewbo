@@ -284,6 +284,16 @@ function shiftLine(s: any, names: Map<string, string>): string {
   return `• ${shiftTime(s)} — ${who}${nameMark(s)}`;
 }
 
+// Сокращённые дни (short_days): показываем ранний конец смены, саму смену и оплату не меняем
+async function loadShortDays(from: string): Promise<Map<string, string>> {
+  const rows = await db(`short_days?select=day,close_time&day=gte.${from}`).catch(() => []);
+  return new Map(rows.map((r: any) => [r.day, hhmm(r.close_time)]));
+}
+const clipShift = (s: any, short: Map<string, string>) => {
+  const close = short.get(s.shift_date);
+  return close && close < hhmm(s.end_time) && hhmm(s.start_time) < close ? { ...s, end_time: close } : s;
+};
+
 async function buildSchedule(period: string, pvzId: string, plain = false, onlyIds?: string[]): Promise<string[]> {
   const today = todayYmd();
   let from = today;
@@ -306,14 +316,16 @@ async function buildSchedule(period: string, pvzId: string, plain = false, onlyI
   if (onlyIds) q += `&pvz_id=in.(${onlyIds.join(",")})`;
   else if (pvzId !== "a") q += `&pvz_id=eq.${pvzId}`;
 
-  const [shifts, emps] = await Promise.all([db(q), db("employees?select=id,full_name,tg_id,tg_username")]);
+  const [shifts, emps, short] = await Promise.all([db(q), db("employees?select=id,full_name,tg_id,tg_username"), loadShortDays(from)]);
   // plain: просто имена без ссылок — в группе ссылки tg://user?id= упоминают людей и шлют им уведомление
   const names = new Map<string, string>(emps.map((e: any) => [e.id, plain ? esc(e.full_name ?? "—") : nameLink(e)]));
-  const visible = shifts.filter((s: any) => !HIDE_STATUSES.includes(s.status ?? ""));
+  const visible = shifts.filter((s: any) => !HIDE_STATUSES.includes(s.status ?? "")).map((s: any) => clipShift(s, short));
 
   const range = from === to ? `${title}, ${fmtDay(from)}` : `${title}: ${fmtDay(from)} – ${fmtDay(to)}`;
   let header = `📅 <b>${range}</b>`;
   if (pvzId !== "a") header += `\n${mpDot(selected[0])} ${esc(selected[0]?.name ?? "ПВЗ")}`;
+
+  for (const [day, close] of short) if (day >= from && day <= to) header += `\n⏰ <b>${fmtDay(day)} все пункты работают до ${close}</b>`;
 
   const blocks: string[] = [];
   for (let date = from; date <= to; date = addDays(date, 1)) {
@@ -368,15 +380,16 @@ async function buildMy(empId: string, offset: number) {
   const mon = addDays(mondayOf(todayYmd()), offset * 7);
   const sun = addDays(mon, 6);
 
-  const [shifts, pvzList] = await Promise.all([
+  const [shifts, pvzList, short] = await Promise.all([
     db(
       `shifts?select=shift_date,start_time,end_time,status,pvz_id,no_time&employee_id=eq.${empId}` +
         `&shift_date=gte.${mon}&shift_date=lte.${sun}&order=shift_date.asc,start_time.asc`,
     ),
     loadPvz(false),
+    loadShortDays(mon),
   ]);
   const pvzNames = new Map<string, string>(pvzList.map((p: any) => [p.id, p.name]));
-  const visible = shifts.filter((s: any) => !HIDE_STATUSES.includes(s.status ?? ""));
+  const visible = shifts.filter((s: any) => !HIDE_STATUSES.includes(s.status ?? "")).map((s: any) => clipShift(s, short));
 
   let text = `🧑 <b>Мои смены</b>\n${fmtShort(mon)} – ${fmtShort(sun)}${offset === 0 ? " (эта неделя)" : ""}\n\n`;
   text += visible.length

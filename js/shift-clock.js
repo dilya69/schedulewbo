@@ -10,11 +10,21 @@ const ShiftClock = (() => {
   // Сегодняшняя дата по Москве, «ГГГГ-ММ-ДД»
   const today = (now = Date.now()) => new Date(now + 3 * 3600 * 1000).toISOString().slice(0, 10);
 
+  // Сокращённые дни (таблица short_days): дата → во сколько закрываются все ПВЗ. Только для показа, на оплату не влияет.
+  let shortDays = new Map();
+  const setShortDays = (rows) => { shortDays = new Map((rows || []).map((r) => [r.day, String(r.close_time).slice(0, 5)])); };
+  const closeOn = (date) => shortDays.get(date) || null;
+  // Конец смены «ЧЧ:ММ» с учётом раннего закрытия
+  function end(s) {
+    const own = String(s.end_time || "").slice(0, 5), close = closeOn(s.shift_date);
+    return close && close < own && String(s.start_time).slice(0, 5) < close ? close : own;
+  }
+
   // Начало и конец смены. У короткой смены «на N часов» точного времени нет — считаем, что она «весь свой день».
   function bounds(s) {
     return s.duration_minutes || s.no_time
       ? { start: msk(s.shift_date, "00:00"), end: msk(s.shift_date, "23:59") }
-      : { start: msk(s.shift_date, s.start_time), end: msk(s.shift_date, s.end_time) };
+      : { start: msk(s.shift_date, s.start_time), end: msk(s.shift_date, end(s)) };
   }
 
   const isOver = (s, now = Date.now()) => bounds(s).end <= now;
@@ -39,7 +49,7 @@ const ShiftClock = (() => {
     return h ? `${h} ч ${m} м` : `${m} м`;
   }
 
-  return { today, bounds, isOver, state, daysUntil, fmtLeft };
+  return { today, setShortDays, closeOn, end, bounds, isOver, state, daysUntil, fmtLeft };
 })();
 
 if (typeof module !== "undefined") module.exports = ShiftClock;

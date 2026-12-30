@@ -226,6 +226,12 @@ const Api = (() => {
     if (error) throw error;
     return data;
   }
+  // Сокращённые дни: все ПВЗ закрываются раньше
+  async function getShortDays() {
+    const { data, error } = await client.from("short_days").select("day, close_time").gte("day", new Date(Date.now() - 62 * 86400000).toISOString().slice(0, 10));
+    if (error) throw error;
+    return data;
+  }
   async function addPaySetting(fields) {
     const { error } = await client.from("pay_settings").insert(fields);
     if (error) throw error;
@@ -808,7 +814,7 @@ const Api = (() => {
     getAutoStaff, saveAutoStaff, getAutoPvz, saveAutoPvz, getAutoDraft, saveAutoDraft, deleteAutoDraft,
     hasTrainingAccess,
     login, getCurrentEmployee, isReady, sendFileToMe, sendBinaryToMe,
-    getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, getPaySettings, addPaySetting, updatePaySetting, deletePaySetting, bulkCreateFreeMonth,
+    getSyncLinks, addSyncLink, setSyncLinkEnabled, deleteSyncLink, runScheduleSync, sendScheduleCheck, getLatestScheduleCheck, getBroadcasts, deleteBroadcast, getPvzList, addPvz, updatePvz, deletePvz, getPayRules, addPayRule, updatePayRule, deletePayRule, getPaySettings, getShortDays, addPaySetting, updatePaySetting, deletePaySetting, bulkCreateFreeMonth,
     getShiftsForMonth, getPayouts, addPayout, deletePayouts, getShiftOverlaps, getUpcomingShifts, getShiftsOnDates, upsertShift, deleteShift, applySheetPlan,
     applyForShift, getMyPendingRequests, getPendingRequests, resolveRequest, markRequestApproved, rejectAllPendingRequests,
     getEmployees, getHelpChats, updateHelpChat, addEmployee, updateEmployee, deleteEmployee, hardDeleteEmployee, getEmployeeFullHistory,

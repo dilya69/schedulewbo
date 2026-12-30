@@ -51,7 +51,8 @@ function timeLabel(s) {
     const h = Math.floor(d / 60), m = d % 60;
     return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`;
   }
-  return `${hhmm(s.start_time)}–${hhmm(s.end_time)}`;
+  const close = hhmm(s.short_close), end = hhmm(s.end_time);
+  return `${hhmm(s.start_time)}–${close && close < end && hhmm(s.start_time) < close ? close : end}`;
 }
 
 const BIRTHDAY_ADMIN_MIN = 9 * 60;   // админам о днях рождения — в 09:00 по Москве
@@ -298,6 +299,10 @@ Deno.serve(async (req) => {
     console.error(error);
     return new Response("error", { status: 500 });
   }
+  // сокращённые дни: в тексте напоминания показываем ранний конец смены
+  const { data: short } = await supabase.from("short_days").select("day, close_time").gte("day", today);
+  const closeByDay = new Map((short ?? []).map((r) => [r.day, r.close_time]));
+  for (const s of shifts) s.short_close = closeByDay.get(s.shift_date);
 
   // без настроек напоминания ушли бы не в то время — лучше подождать следующего запуска
   const { data: settingsRows, error: settingsError } = await supabase.from("notification_settings").select("*");

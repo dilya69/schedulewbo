@@ -145,12 +145,13 @@ const App = (() => {
     const { year, month } = state;
     const admin = state.employee.is_admin;
     const keep = (request, current, what) => request.catch((e) => { console.warn(what, e); return current; });
-    const [pvz, payRules, personalRates, paySettings, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance, payouts,
+    const [pvz, payRules, personalRates, paySettings, shortDays, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance, payouts,
       myRequests, requests, wishEnabled, wishes, notif] = await Promise.all([
       Api.getPvzList(),
       keep(Api.getPayRules(), state.payRules ?? null, "Фикс. суммы не загрузились, считаю по встроенной таблице:"),
       keep(Api.getPersonalRates(), state.personalRates ?? [], "Личные ставки не загрузились:"),
       keep(Api.getPaySettings(), state.paySettings ?? null, "Общие ставки не загрузились, считаю по значениям по умолчанию:"),
+      keep(Api.getShortDays(), state.shortDays ?? [], "Сокращённые дни не загрузились:"),
       Api.getShiftsForMonth(year, month),
       admin ? Api.getShiftOverlaps(year, month) : [],
       fetchNextShifts(),
@@ -165,12 +166,13 @@ const App = (() => {
       keep(Api.getWishes(wishMonthKey()), state.wishes, "Пожелания не загрузились:"),
       keep(Api.getNotificationSettings(), state.notif, "Настройки уведомлений не загрузились:"),
     ]);
-    return { pvz, payRules, personalRates, paySettings, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance, payouts,
+    return { pvz, payRules, personalRates, paySettings, shortDays, shifts, overlaps, next, employees, bonusesFines, allowances, acceptance, payouts,
       myRequests, requests, wishEnabled, wishes, notif };
   }
 
   function applyData(data) {
     Object.assign(state, data);
+    ShiftClock.setShortDays(state.shortDays);
     loaded = { at: Date.now(), day: ShiftClock.today() };
     renderAll();
   }
@@ -482,8 +484,20 @@ const App = (() => {
     } catch (e) {}
   }
 
+  // Праздничная тема: до даты until один раз включается у каждого при открытии.
+  // Выбранную после этого тему не трогаем. Для нового праздника меняем id, theme и until.
+  const SEASON_THEME = { id: "ny2027", theme: "xmas-eve", until: "2027-01-15T00:00:00+03:00" };
+
+  function applySeasonTheme() {
+    const seenKey = `season-theme:${SEASON_THEME.id}`;
+    if (localStorage.getItem(seenKey) || Date.now() >= Date.parse(SEASON_THEME.until)) return;
+    localStorage.setItem("theme", SEASON_THEME.theme);
+    localStorage.setItem(seenKey, "1");
+  }
+
   (function initTheme() {
-    const themeId = localStorage.getItem("theme") || DEFAULT_THEME;
+    applySeasonTheme();
+    const themeId = getCurrentTheme();
     const theme = THEMES.find(t => t.id === themeId) || THEMES[0];
     document.body.classList.remove(...THEMES.map(t => `theme-${t.id}`));
     document.body.classList.add(`theme-${theme.id}`);
@@ -507,7 +521,7 @@ const App = (() => {
     return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`;
   }
   function shiftTimeLabel(s) {
-    const t = s.duration_minutes ? fmtDuration(s.duration_minutes) : s.no_time ? "без времени" : `${String(s.start_time || "").slice(0,5)}–${String(s.end_time || "").slice(0,5)}`;
+    const t = s.duration_minutes ? fmtDuration(s.duration_minutes) : s.no_time ? "без времени" : `${String(s.start_time || "").slice(0,5)}–${ShiftClock.end(s)}`;
     return s.status === "tentative" ? `${t}, под вопросом` : t;
   }
   // что ответил сотрудник на вопрос о смене «?» (видят админы в списке смен дня)
@@ -1000,7 +1014,7 @@ const App = (() => {
     el.innerHTML = `
       <div class="collapsible-header" style="margin-bottom:0;" onclick="App.toggleTodaySummary()">
         <div style="font-weight:700; font-size:13px; color:var(--accent-contrast);">
-          <i data-lucide="map-pin"></i> Сегодня работают <span class="tw-total">${todayShifts.length}</span>
+          <i data-lucide="map-pin"></i> Сегодня работают${ShiftClock.closeOn(ShiftClock.today()) ? ` до ${ShiftClock.closeOn(ShiftClock.today())}` : ""} <span class="tw-total">${todayShifts.length}</span>
         </div>
         <span class="collapsible-arrow ${isCollapsed ? "collapsed" : ""}" id="todaySummaryArrow" style="font-size:12px; color:var(--accent-contrast); transition: transform 0.2s;"><i data-lucide="chevron-down"></i></span>
       </div>
@@ -2502,7 +2516,7 @@ const App = (() => {
     let text = "";
     if (today) {
       const st = ShiftClock.state(today).phase;
-      text = st === "going" ? `Сейчас на смене · до ${today.end_time.slice(0, 5)}` : `Сегодня смена · ${shiftTimeLabel(today)}`;
+      text = st === "going" ? `Сейчас на смене · до ${ShiftClock.end(today)}` : `Сегодня смена · ${shiftTimeLabel(today)}`;
     } else if (!failed) text = "Сегодня не работает";
     chip.textContent = text || "—";
     chip.style.visibility = text ? "visible" : "hidden";

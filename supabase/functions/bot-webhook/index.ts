@@ -1494,6 +1494,12 @@ async function runTick() {
 
   for (const c of chats) {
     try {
+      // в полночь на 1 января — в тему утреннего объявления, со звуком.
+      // cron раз в 5 минут, поэтому в окно 00:00–00:04 попадает ровно один запуск
+      if (c.morning_on && today.endsWith("-01-01") && minutes < 5) {
+        const thread = c.morning_thread_id ? { message_thread_id: Number(c.morning_thread_id) } : {};
+        await sendMessage(c.chat_id, "С Новой гойдой!", thread);
+      }
       // утреннее объявление: один раз в день, не позже чем через 2 часа после назначенного времени
       const at = toMin(c.morning_time);
       if (c.morning_on && c.morning_last !== today && minutes >= at && minutes < at + 120) {

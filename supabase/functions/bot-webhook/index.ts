@@ -1480,6 +1480,12 @@ async function handleGroupMessage(msg: any) {
 
 // ---------- По расписанию (cron, раз в 5 минут): утреннее объявление и напоминания по /help ----------
 
+const NEW_YEAR_GREETING =
+  "🎄✨ <b>С наступающим!</b> ✨🎄\n\n" +
+  "Спасибо всем за работу в этом году! Пусть сегодняшняя смена пройдёт спокойно, клиенты пусть адекватные попадаются — " +
+  "на крайняк можно разок ушатать, ведь всё плохое унесёт с собой старый год.\n" +
+  "Хорошей всем смены! 🎅🎁❄️🥂🎆";
+
 async function runTick() {
   const today = todayYmd();
   const minutes = nowMinutes();
@@ -1499,6 +1505,8 @@ async function runTick() {
           // в группах с темами шлём в выбранную тему (help_chats.morning_thread_id); если не задана — как раньше
           const threadExtra = c.morning_thread_id ? { message_thread_id: Number(c.morning_thread_id) } : {};
           for (const t of chunks) await sendMessage(c.chat_id, t, { disable_notification: true, ...threadExtra });
+          // 31 декабря — отдельным сообщением следом за графиком поздравляем всех
+          if (today.endsWith("-12-31")) await sendMessage(c.chat_id, NEW_YEAR_GREETING, { disable_notification: true, ...threadExtra });
         }
       }
       // напоминание по /help, если никто не откликнулся

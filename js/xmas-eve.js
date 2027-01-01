@@ -207,7 +207,9 @@
   function size() {
     const app = document.getElementById("app"), head = document.querySelector(".header");
     if (!app || !head) return false;
-    const W = app.clientWidth, H = app.clientHeight, hh = head.offsetHeight;
+    const W = app.clientWidth, H = app.clientHeight;
+    // низ шапки занят панелью месяца — деревню рисуем выше неё
+    const hh = head.offsetHeight - (parseFloat(getComputedStyle(document.body).getPropertyValue("--sky-cut")) || 0);
     if (!W || !hh) return false;
     if (bg && bg.w === W && bg.h === H && sky.h === hh) return true;
     if (bg) { bg.remove(); sky.remove(); }

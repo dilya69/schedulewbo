@@ -253,18 +253,23 @@ body {
    ШАПКА
    ============================================================ */
 
+/* цвет шапки сплошной, чтобы бровка совпадала с ней точь-в-точь */
+.topbar {
+    --header-bg: color-mix(in srgb, var(--accent) 7%, var(--card-bg));
+    position: relative;
+    z-index: 3;
+    flex-shrink: 0;
+    filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.18));
+}
+
 .header {
     padding: 14px 16px 16px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    background: linear-gradient(135deg,
-        rgba(var(--accent-rgb), 0.10) 0%,
-        rgba(var(--accent-rgb), 0.02) 100%);
+    background: var(--header-bg);
     border-radius: 0 0 24px 24px;
-    box-shadow: 0 6px 16px rgba(var(--accent-rgb), 0.10);
-    margin-bottom: 16px;
     flex-shrink: 0;
     transition: background 0.3s, box-shadow 0.3s;
 }
@@ -303,6 +308,7 @@ body {
     display: block;
 }
 
+/* бейдж-переключатель админа (ПВЗ ↔ АДМИН) */
 .header-title {
     font-size: 17px;
     font-weight: 800;
@@ -320,7 +326,6 @@ body {
     margin-top: 1px;
 }
 
-/* бейдж-переключатель админа (ПВЗ ↔ АДМИН) */
 .header-badge {
     font-size: 10px;
     font-weight: 800;
@@ -357,7 +362,10 @@ body {
     overflow-y: auto;
     overflow-x: hidden; /* въезжающая вкладка не должна давать горизонтальную прокрутку */
     -webkit-overflow-scrolling: touch;
-    padding: 10px 14px 4px;
+    padding: 46px 8px 18px; /* сверху — место под бровку, снизу — под растворение */
+    /* края прокрутки растворяются, а не обрезаются прямой линией */
+    -webkit-mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 18px), transparent);
+            mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 18px), transparent);
     scroll-behavior: smooth;
     min-height: 0;
 }
@@ -401,23 +409,37 @@ body {
     100% { background-position: 0 50%; }
 }
 
+/* переключатель месяца — «бровка» по центру под шапкой */
 .month-nav {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    margin-bottom: 10px;
     background: var(--card-secondary);
-    border-radius: 16px;
-    padding: 6px 12px;
     transition: background 0.3s;
+    visibility: hidden; /* пока месяц не загружен, показывать нечего */
 }
+.month-nav.ready { visibility: visible; }
+/* висит поверх контента и не отнимает высоту: график прокручивается под ней */
+.month-brow {
+    position: absolute;
+    top: calc(100% - 1px); /* на пиксель внахлёст, чтобы не было волосяной щели */
+    left: 50%;
+    translate: -50% 0;
+    gap: 4px;
+    padding: 0 6px 3px;
+    border-radius: 0 0 22px 22px;
+    background: var(--header-bg);
+}
+/* плавный переход бровки в нижний край шапки */
+.month-brow::before, .month-brow::after { content: ""; position: absolute; top: 0; width: 14px; height: 14px; pointer-events: none; }
+.month-brow::before { right: 100%; background: radial-gradient(circle at 0 100%, transparent 14px, var(--header-bg) 14.5px); }
+.month-brow::after { left: 100%; background: radial-gradient(circle at 100% 100%, transparent 14px, var(--header-bg) 14.5px); }
 
 .month-nav button {
     background: none;
     border: none;
     font-size: 18px;
     cursor: pointer;
-    padding: 4px 10px;
+    padding: 6px 8px;
     border-radius: 30px;
     transition: 0.15s;
     color: var(--text);
@@ -425,13 +447,15 @@ body {
 
 .month-nav button:hover { background: var(--bg); }
 
-.month-nav .month-label { font-weight: 700; font-size: 15px; color: var(--text); text-align: center; }
-.month-nav .month-label span { font-weight: 400; font-size: 12px; color: var(--text-secondary); }
+.month-nav .month-label { font-weight: 700; font-size: 15px; line-height: 1.2; color: var(--text); text-align: center; white-space: nowrap; min-width: 150px; }
+.month-nav .month-label span { margin-left: 5px; }
+.month-nav .month-label.away { cursor: pointer; }
+.month-nav .month-label.away span { font-weight: 600; color: var(--accent); }
 
 .market-switcher {
     display: flex;
     gap: 6px;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
     background: var(--card-secondary);
     border-radius: 30px;
     padding: 3px;
@@ -1521,7 +1545,7 @@ button.sat-body:active { transform: none; scale: 0.94; }
    Как профиль и «ближайшая смена», карточка всегда тёмная с белым текстом (фон по площадке: .ns-wb / .ns-ozon).
    Цвет ПВЗ — точка у названия, цвет сотрудника — плашка его имени в ячейке. */
 .pc-card { position: relative; overflow: hidden; border-radius: 22px; margin: 0 0 12px; padding: 12px 4px; color: #fff; }
-.pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; cursor: pointer; }
+.pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px; cursor: pointer; }
 .pc-name { display: flex; align-items: center; min-width: 0; font-weight: 800; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-dot { flex-shrink: 0; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--pvz, #8e8e93); box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
 .pc-head-r { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
@@ -1543,10 +1567,10 @@ button.sat-body:active { transform: none; scale: 0.94; }
 .pc-scroll.more + .pc-more-arrow { display: flex; }
 @keyframes pc-nudge { 50% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: reduce) { .pc-more-arrow { animation: none; } }
-.pc-cols { --pc-col: 66px; min-width: max(100%, calc(7 * var(--pc-col) + 12px)); }
+.pc-cols { --pc-col: 86px; min-width: max(100%, calc(7 * var(--pc-col) + 12px)); }
 .pc-wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-bottom: 3px; text-align: center; font-size: 10px; font-weight: 600; opacity: .6; }
 .pc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.pc-day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; min-height: 58px; padding: 3px 1px 4px; overflow: hidden; border-radius: 10px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.12); cursor: pointer; transition: transform .15s; }
+.pc-day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; min-height: 66px; padding: 3px 2px 4px; overflow: hidden; border-radius: 10px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.12); cursor: pointer; transition: transform .15s; }
 .pc-day:active { transform: scale(.96); }
 .pc-day.empty { visibility: hidden; cursor: default; }
 .pc-n { font-size: 11px; line-height: 1.2; opacity: .65; }
@@ -1559,8 +1583,8 @@ button.sat-body:active { transform: none; scale: 0.94; }
 @media (prefers-reduced-motion: reduce) { .pc-day.spot { animation: none; } }
 
 .pc-sh { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; padding: 1px 1px 2px; border: 0; border-radius: 5px; background: var(--pc, #8e8e93); color: #fff; font: inherit; line-height: 1.1; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
-.pc-sh b { display: block; font-size: 10px; font-weight: 700; white-space: nowrap; }
-.pc-sh em { font-style: normal; font-size: 9px; line-height: 1.15; white-space: nowrap; opacity: .92; }
+.pc-sh b { display: block; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.pc-sh em { font-style: normal; font-size: 11.5px; line-height: 1.15; white-space: nowrap; opacity: .92; }
 .pc-sh.mine { box-shadow: inset 0 0 0 1.5px #fff; }
 .pc-sh.maybe { opacity: .78; padding: 3px 2px; outline: 1px dashed #fff; outline-offset: -1px; }
 .pc-wait, .pc-free { background: transparent; text-shadow: none; cursor: pointer; }
@@ -1570,7 +1594,7 @@ button.sat-body:active { transform: none; scale: 0.94; }
 .pc-sh:active { transform: scale(.94); }
 .pc-more { font-size: 10px; font-weight: 700; opacity: .75; }
 /* имя из нескольких слов, не влезшее даже мелким шрифтом: две строки по пробелу (слова не рвём) */
-.pc-sh .name-chip.wrap { font-size: 8px; line-height: 1.05; white-space: normal; overflow-wrap: normal; text-align: center; }
+.pc-sh .name-chip.wrap { font-size: 11px; line-height: 1.05; white-space: normal; overflow-wrap: normal; text-align: center; }
 
 .pc-foot { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; font-size: 11px; opacity: .9; }
 .pc-bar { flex: 1; height: 5px; overflow: hidden; border-radius: 3px; background: rgba(255,255,255,.18); }

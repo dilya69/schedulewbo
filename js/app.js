@@ -792,24 +792,26 @@ const App = (() => {
       }
     }
 
-    renderCalendar();
-    renderWishes();
-    renderMyShifts();
-    renderRequests();
-    renderProfile();
-    renderManagement();
-    refreshIcons();
+    renderAll();
+  }
+
+  // Тап по названию месяца возвращает к сегодняшнему
+  function monthsFromToday() {
+    const now = new Date();
+    return (now.getFullYear() - state.year) * 12 + (now.getMonth() - state.month);
+  }
+  function goToCurrentMonth() {
+    const delta = monthsFromToday();
+    if (delta) changeMonth(delta);
   }
 
   function updateMonthLabel() {
-    const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
-    const label = `${MONTHS[state.month]} ${state.year} <span>• ${daysInMonth} дней</span>`;
-    const l1 = document.getElementById("monthLabel");
-    const l2 = document.getElementById("monthLabel2");
-    if (l1) l1.innerHTML = label;
-    if (l2) l2.innerHTML = label;
-    const adminLabel = document.getElementById("adminMonthLabel");
-    if (adminLabel) adminLabel.textContent = `${MONTHS[state.month]} ${state.year}`;
+    const el = document.getElementById("monthLabel");
+    if (!el) return;
+    const away = monthsFromToday() !== 0;
+    el.innerHTML = `${MONTHS[state.month]} ${state.year}${away ? '<span title="К текущему месяцу">↩</span>' : ""}`;
+    el.parentElement.classList.add("ready");
+    el.classList.toggle("away", away);
   }
 
   // Умный старт — только для сотрудников; админы и начальники видят календарь как раньше (всё развёрнуто).
@@ -4157,7 +4159,7 @@ const App = (() => {
 
   return {
     tourInfo, tourEnter, tourExit,
-    init, switchTab, toggleAdmin, updateAdminBadge, changeMonth, switchMarket,
+    init, switchTab, toggleAdmin, updateAdminBadge, changeMonth, goToCurrentMonth, switchMarket,
     setTheme, openThemePickerModal,
     toggleCollapsible, toggleTodaySummary, toggleCalCard, openClashesModal,
     openWishModal, openWishPicker, toggleWishBlock, toggleWishMonth, deleteWishConfirm, deleteAllWishesConfirm,

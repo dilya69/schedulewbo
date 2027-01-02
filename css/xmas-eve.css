@@ -96,7 +96,7 @@ body.theme-xmas-eve .pc-day.today::after { content: ""; position: absolute; left
 @keyframes xmas-today { from { box-shadow: 0 0 3px 1px rgba(255, 200, 80, .5); } to { box-shadow: 0 0 14px 5px rgba(255, 200, 80, .95); } }
 
 body.theme-xmas-eve .market-btn { font-size: 13px; }
-body.theme-xmas-eve .month-label::before, body.theme-xmas-eve .month-label::after { content: ""; display: inline-block; width: 18px; height: 18px; margin: 0 8px; vertical-align: -2px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%20%3E%3Cpath%20d%3D%27M12%201L6%209h3l-5%206h4l-5%206h18l-5-6h4l-5-6h3z%27%20fill%3D%27%231f7a4d%27/%3E%3Crect%20x%3D%2710%27%20y%3D%2721%27%20width%3D%274%27%20height%3D%273%27%20fill%3D%27%236b4423%27/%3E%3Ccircle%20cx%3D%2710%27%20cy%3D%2711%27%20r%3D%271.4%27%20fill%3D%27%23ff4d5e%27/%3E%3Ccircle%20cx%3D%2714%27%20cy%3D%2716%27%20r%3D%271.4%27%20fill%3D%27%23ffd24a%27/%3E%3Ccircle%20cx%3D%279%27%20cy%3D%2718%27%20r%3D%271.4%27%20fill%3D%27%235bb8ff%27/%3E%3C/svg%3E") center / contain no-repeat; }
+body.theme-xmas-eve .month-label.center::before, body.theme-xmas-eve .month-label.center::after { content: ""; display: inline-block; width: 18px; height: 18px; margin: 0 8px; vertical-align: -2px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%20%3E%3Cpath%20d%3D%27M12%201L6%209h3l-5%206h4l-5%206h18l-5-6h4l-5-6h3z%27%20fill%3D%27%231f7a4d%27/%3E%3Crect%20x%3D%2710%27%20y%3D%2721%27%20width%3D%274%27%20height%3D%273%27%20fill%3D%27%236b4423%27/%3E%3Ccircle%20cx%3D%2710%27%20cy%3D%2711%27%20r%3D%271.4%27%20fill%3D%27%23ff4d5e%27/%3E%3Ccircle%20cx%3D%2714%27%20cy%3D%2716%27%20r%3D%271.4%27%20fill%3D%27%23ffd24a%27/%3E%3Ccircle%20cx%3D%279%27%20cy%3D%2718%27%20r%3D%271.4%27%20fill%3D%27%235bb8ff%27/%3E%3C/svg%3E") center / contain no-repeat; }
 body.theme-xmas-eve .nav-item svg.lucide { width: 25px; height: 25px; }
 body.theme-xmas-eve .pc-card::before { border-radius: 12px 12px 0 0; left: 18px; right: 18px; }
 
@@ -120,27 +120,26 @@ body.theme-xmas-eve .pc-day.part { box-shadow: inset 0 -3px 0 #ffb300, 0 2px 4px
 body.theme-xmas-eve .pc-free { background: rgba(122, 17, 41, .92); color: #fff4dc; border: 0; }
 body.theme-xmas-eve .pc-wait { background: #ffd36a; color: #5a0b1f; border: 0; }
 
-/* ёлки по краям названия месяца не переносятся на вторую строку: всё в одну линию, при нехватке места сжимается «31 дней» */
-body.theme-xmas-eve .month-nav .month-label { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; white-space: nowrap; gap: 4px; min-width: 0; overflow: hidden; }
-body.theme-xmas-eve .month-nav .month-label::before, body.theme-xmas-eve .month-nav .month-label::after { flex-shrink: 0; margin: 0 2px; vertical-align: baseline; }
-body.theme-xmas-eve .month-nav .month-label span { font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
 
 /* ============================================================
    ПЕРЕКЛЮЧАТЕЛЬ МЕСЯЦА: панель внутри праздничной шапки,
-   крупные круглые стрелки — видно, что это кнопки
+   соседние месяцы видны всегда
    ============================================================ */
 body.theme-xmas-eve .topbar { filter: none; }
-body.theme-xmas-eve .month-brow { top: auto; bottom: 12px; left: 12px; right: 12px; translate: none; justify-content: space-between; padding: 5px; border-radius: 30px; }
+body.theme-xmas-eve .month-brow { top: auto; bottom: 12px; left: 12px; right: 12px; translate: none; padding: 5px; border-radius: 30px; }
 body.theme-xmas-eve .month-brow::before, body.theme-xmas-eve .month-brow::after { display: none; }
-body.theme-xmas-eve .month-brow button { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; padding: 0; border-radius: 50%; background: var(--nav-btn); color: var(--nav-btn-ink); }
-body.theme-xmas-eve .month-brow button:active { transform: scale(.92); }
-body.theme-xmas-eve .month-brow button svg.lucide { width: 22px; height: 22px; stroke-width: 3; }
 /* переключатель — сама снежная земля под домиками */
-body.theme-xmas-eve { --sky-cut: 50px; --nav-btn: #a81a37; --nav-btn-ink: #fff4dc; }
+body.theme-xmas-eve { --sky-cut: 50px; }
 body.theme-xmas-eve .header { min-height: 190px; background: #b9c9f0; }
 body.theme-xmas-eve .xmas-sky { height: calc(100% - var(--sky-cut)); }
 body.theme-xmas-eve .month-brow { bottom: 0; left: 0; right: 0; height: 70px; padding: 10px 18px 0; border: 0; border-radius: 0 0 24px 24px; overflow: visible; background: none; box-shadow: none; isolation: isolate; }
 body.theme-xmas-eve .month-brow::before { display: block; content: ""; position: absolute; left: 0; right: 0; top: -8px; bottom: 0; width: auto; height: auto; z-index: -1; border-radius: 0 0 24px 24px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 412 84' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f4f8ff'/%3E%3Cstop offset='1' stop-color='%23b9c9f0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 22 C34 6 70 8 104 17 S172 28 214 14 S292 2 330 15 S388 22 412 12 V84 H0 Z' fill='url%28%23s%29'/%3E%3Cpath d='M0 62 C60 50 110 70 176 64 S300 50 412 66' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' opacity='.7'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
-body.theme-xmas-eve .month-brow .month-label { color: #7a1028; font-size: 22px; }
+body.theme-xmas-eve .month-brow .month-label { color: #7a1028; font-size: 21px; }
 body.theme-xmas-eve .main-content::after { top: 2px; } /* гирлянда — там же, где её место под шапкой */
 body.theme-xmas-eve .main-content { padding-top: 20px; }
+
+/* барабан занимает всю праздничную панель: она часть шапки, сворачивать её незачем */
+body.theme-xmas-eve .month-brow .mw, body.theme-xmas-eve .month-brow.open .mw { width: 100%; height: 50px; }
+body.theme-xmas-eve .month-brow .mw-item:not(.center) { visibility: visible; }
+body.theme-xmas-eve .month-label.center::before, body.theme-xmas-eve .month-label.center::after { margin: 0 4px; }
+body.theme-xmas-eve .month-brow.open .month-label.center::before, body.theme-xmas-eve .month-brow.open .month-label.center::after { display: none; }

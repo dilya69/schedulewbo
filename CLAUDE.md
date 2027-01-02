@@ -24,6 +24,7 @@ js/api.js             ВСЕ обращения к Supabase (объект Api), 
 js/app.js             мини-приложение целиком (объект App, ~3400 строк)
 js/admin.js           ядро админки (Admin: S, section(), act(), modal, toast)
 js/admin-*.js         разделы админки, подключаются через Admin.section / Admin.act
+js/month-wheel.js     переключатель месяца «барабаном» (жест и анимация, без данных)
 js/sheet-import.js    разбор графика из Excel (см. «Дубли»)
 js/schedule-xlsx.js   выгрузка графика в .xlsx в виде рабочего файла (тест: scripts/test-schedule-xlsx.js, нужны пакеты exceljs и xlsx)
 js/report-xlsx.js     отчёты в .xlsx (зарплата, смены, месяц, история); копия в _shared/ для отчёта 28-го (тест: scripts/test-report-xlsx.js)

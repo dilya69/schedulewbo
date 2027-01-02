@@ -805,13 +805,31 @@ const App = (() => {
     if (delta) changeMonth(delta);
   }
 
+  let monthWheel = null;
+
+  function monthText(offset, withYear) {
+    const d = new Date(state.year, state.month + offset, 1);
+    if (!withYear) return MONTHS[d.getMonth()];
+    const away = monthsFromToday() !== offset;
+    return `${MONTHS[d.getMonth()]} ${d.getFullYear()}${away ? '<span title="К текущему месяцу">↩</span>' : ""}`;
+  }
+
   function updateMonthLabel() {
-    const el = document.getElementById("monthLabel");
-    if (!el) return;
-    const away = monthsFromToday() !== 0;
-    el.innerHTML = `${MONTHS[state.month]} ${state.year}${away ? '<span title="К текущему месяцу">↩</span>' : ""}`;
-    el.parentElement.classList.add("ready");
-    el.classList.toggle("away", away);
+    const nav = document.getElementById("monthNav");
+    if (!nav) return;
+    monthWheel ||= createMonthWheel(nav, {
+      label: monthText,
+      onStep: (delta) => { haptic("light"); changeMonth(delta); },
+      onTapCenter: goToCurrentMonth,
+      // календарь и списки едут следом за пальцем
+      onMove: (p) => {
+        const body = document.getElementById("appBody");
+        body.style.transform = p ? `translateX(${p * 40}px)` : "";
+        body.style.opacity = p ? 1 - 0.6 * Math.abs(p) : "";
+      },
+    });
+    monthWheel.render();
+    nav.classList.add("ready");
   }
 
   // Умный старт — только для сотрудников; админы и начальники видят календарь как раньше (всё развёрнуто).

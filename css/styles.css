@@ -409,10 +409,8 @@ body {
     100% { background-position: 0 50%; }
 }
 
-/* переключатель месяца — «бровка» по центру под шапкой */
+/* переключатель месяца — «барабан» в «бровке» под шапкой */
 .month-nav {
-    display: flex;
-    align-items: center;
     background: var(--card-secondary);
     transition: background 0.3s;
     visibility: hidden; /* пока месяц не загружен, показывать нечего */
@@ -424,7 +422,6 @@ body {
     top: calc(100% - 1px); /* на пиксель внахлёст, чтобы не было волосяной щели */
     left: 50%;
     translate: -50% 0;
-    gap: 4px;
     padding: 0 6px 3px;
     border-radius: 0 0 22px 22px;
     background: var(--header-bg);
@@ -434,23 +431,24 @@ body {
 .month-brow::before { right: 100%; background: radial-gradient(circle at 0 100%, transparent 14px, var(--header-bg) 14.5px); }
 .month-brow::after { left: 100%; background: radial-gradient(circle at 100% 100%, transparent 14px, var(--header-bg) 14.5px); }
 
-.month-nav button {
-    background: none;
-    border: none;
-    font-size: 18px;
-    cursor: pointer;
-    padding: 6px 8px;
-    border-radius: 30px;
-    transition: 0.15s;
-    color: var(--text);
+/* в покое маленькая капсула, под пальцем раскрывается поверх контента */
+.mw {
+    position: relative;
+    width: 164px;
+    height: 30px;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: pan-y; /* вертикальная прокрутка остаётся, горизонталь — наша */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: width 0.28s cubic-bezier(.2, .8, .2, 1), height 0.28s cubic-bezier(.2, .8, .2, 1);
 }
+.month-nav.open .mw { width: min(360px, calc(100vw - 44px)); height: 50px; }
 
-.month-nav button:hover { background: var(--bg); }
-
-.month-nav .month-label { font-weight: 700; font-size: 15px; line-height: 1.2; color: var(--text); text-align: center; white-space: nowrap; min-width: 150px; }
-.month-nav .month-label span { margin-left: 5px; }
-.month-nav .month-label.away { cursor: pointer; }
-.month-nav .month-label.away span { font-weight: 600; color: var(--accent); }
+.month-nav .month-label { position: absolute; left: 50%; top: 50%; font-weight: 700; font-size: 16px; line-height: 1.3; color: var(--text); white-space: nowrap; pointer-events: none; }
+.month-nav:not(.open) .mw-item:not(.center) { visibility: hidden; }
+.month-nav .month-label span { margin-left: 5px; font-weight: 600; color: var(--accent); }
 
 .market-switcher {
     display: flex;
@@ -1209,12 +1207,6 @@ svg.lucide {
     stroke: currentColor;
     vertical-align: -2px;
     margin-right: 3px;
-}
-
-.month-nav button svg.lucide {
-    width: 18px;
-    height: 18px;
-    stroke: currentColor;
 }
 
 .collapsible-header svg.lucide {

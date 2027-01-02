@@ -244,8 +244,8 @@ body[class*="theme-ny-"] .month-nav .month-label {
     font-size: 18px;
     letter-spacing: 0.3px;
 }
-body[class*="theme-ny-"] .month-nav .month-label::before,
-body[class*="theme-ny-"] .month-nav .month-label::after {
+body[class*="theme-ny-"] .month-nav .month-label.center::before,
+body[class*="theme-ny-"] .month-nav .month-label.center::after {
     content: "\2744\FE0E";
     font-family: sans-serif;
     font-size: 12px;
@@ -253,8 +253,8 @@ body[class*="theme-ny-"] .month-nav .month-label::after {
     vertical-align: 1px;
     color: var(--accent);
 }
-body.theme-ny-day .month-nav .month-label::before, body.theme-ny-day .month-nav .month-label::after { color: #3b9ad9; }
-body.theme-ny-night .month-nav .month-label::before, body.theme-ny-night .month-nav .month-label::after { color: #a9c8ff; }
+body.theme-ny-day .month-nav .month-label.center::before, body.theme-ny-day .month-nav .month-label.center::after { color: #3b9ad9; }
+body.theme-ny-night .month-nav .month-label.center::before, body.theme-ny-night .month-nav .month-label.center::after { color: #a9c8ff; }
 
 /* гирлянда над днями недели, лампочки перемигиваются */
 body[class*="theme-ny-"] .pc-wd { position: relative; padding-top: 16px; }
@@ -413,26 +413,24 @@ body[class*="theme-ny-"] .modal-box h3 { font-family: "Lobster", "Segoe Script",
 }
 
 /* снежинки по краям названия месяца не переносятся на вторую строку */
-body[class*="theme-ny-"] .month-nav .month-label { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; white-space: nowrap; gap: 4px; min-width: 0; overflow: hidden; }
-body[class*="theme-ny-"] .month-nav .month-label::before, body[class*="theme-ny-"] .month-nav .month-label::after { flex-shrink: 0; margin: 0 3px; vertical-align: baseline; }
-body[class*="theme-ny-"] .month-nav .month-label span { overflow: hidden; text-overflow: ellipsis; }
 
 /* ============================================================
    ПЕРЕКЛЮЧАТЕЛЬ МЕСЯЦА: панель внутри праздничной шапки,
    крупные круглые стрелки — видно, что это кнопки
    ============================================================ */
 body[class*="theme-ny-"] .topbar { filter: none; }
-body[class*="theme-ny-"] .month-brow { top: auto; bottom: 12px; left: 12px; right: 12px; translate: none; justify-content: space-between; padding: 5px; border-radius: 30px; }
+body[class*="theme-ny-"] .month-brow { top: auto; bottom: 12px; left: 12px; right: 12px; translate: none; padding: 5px; border-radius: 30px; }
 body[class*="theme-ny-"] .month-brow::before, body[class*="theme-ny-"] .month-brow::after { display: none; }
-body[class*="theme-ny-"] .month-brow button { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; padding: 0; border-radius: 50%; background: var(--nav-btn); color: var(--nav-btn-ink); }
-body[class*="theme-ny-"] .month-brow button:active { transform: scale(.92); }
-body[class*="theme-ny-"] .month-brow button svg.lucide { width: 22px; height: 22px; stroke-width: 3; }
 body[class*="theme-ny-"] .header { margin-bottom: 0; padding-bottom: 100px; }
-body.theme-ny-day { --nav-btn: #c8203a; --nav-btn-ink: #fff; }
-body.theme-ny-night { --nav-btn: #ffd36a; --nav-btn-ink: #14204a; }
 /* сама панель прозрачна, её форму даёт нарисованное облако под кнопками */
 body[class*="theme-ny-"] .month-brow { background: none; border: 0; box-shadow: none; bottom: 12px; left: 8px; right: 8px; height: 80px; padding: 4px 20px 0; isolation: isolate; }
 body[class*="theme-ny-"] .month-brow::before { display: block; content: ""; position: absolute; inset: 0; width: auto; height: auto; z-index: -1; background: center / 100% 100% no-repeat; }
 body.theme-ny-day .month-brow::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 384 84' preserveAspectRatio='none'%3E%3Cpath d='M44 72 C20 74 4 62 8 48 C-2 36 12 22 30 27 C34 10 62 5 78 18 C92 2 128 0 142 15 C160 6 184 8 194 19 C212 1 254 1 268 18 C286 7 318 9 326 25 C350 15 380 26 374 42 C390 50 380 72 354 69 C342 82 310 82 296 73 C278 84 240 83 228 74 C208 85 170 84 158 74 C138 84 102 83 90 73 C76 82 54 82 44 72 Z' fill='%23fff'/%3E%3C/svg%3E"); filter: drop-shadow(0 4px 8px rgba(30, 80, 130, .28)); }
 body.theme-ny-night .month-brow::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 384 84' preserveAspectRatio='none'%3E%3Cpath d='M44 72 C20 74 4 62 8 48 C-2 36 12 22 30 27 C34 10 62 5 78 18 C92 2 128 0 142 15 C160 6 184 8 194 19 C212 1 254 1 268 18 C286 7 318 9 326 25 C350 15 380 26 374 42 C390 50 380 72 354 69 C342 82 310 82 296 73 C278 84 240 83 228 74 C208 85 170 84 158 74 C138 84 102 83 90 73 C76 82 54 82 44 72 Z' fill='%2334447f' stroke='%238ea6e0' stroke-width='1.5' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); filter: drop-shadow(0 5px 10px rgba(0, 0, 0, .45)); }
 body[class*="theme-ny-"] .main-content { padding-top: 20px; } /* переключатель внутри шапки, место под бровку не нужно */
+
+/* барабан занимает всю праздничную панель: она часть шапки, сворачивать её незачем */
+body[class*="theme-ny-"] .month-brow .mw, body[class*="theme-ny-"] .month-brow.open .mw { width: 100%; height: 56px; }
+body[class*="theme-ny-"] .month-brow .mw-item:not(.center) { visibility: visible; }
+body[class*="theme-ny-"] .month-label.center::before, body[class*="theme-ny-"] .month-label.center::after { margin: 0 4px; }
+body[class*="theme-ny-"] .month-brow.open .month-label.center::before, body[class*="theme-ny-"] .month-brow.open .month-label.center::after { display: none; }
